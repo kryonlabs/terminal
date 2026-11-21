@@ -4,8 +4,8 @@ entry = "src/app/app_main.zi"
 module_roots = ["src", "src/app", "src/terminal_pane", "tests", "benchmarks"]
 
 [toolchain]
-git = "https://github.com/ziranlang/ziran.git"
-ref = "036cb7b5d2630302e0b73a2336ccbfb6d0250be5"
+git = "https://git.waozi.xyz/ziranlang/ziran.git"
+ref = "5db3d3c39425d5dfe4bfe4a84e6f6e2e5a810ad0"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
