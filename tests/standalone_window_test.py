@@ -157,15 +157,34 @@ def main():
                 while time.monotonic() < deadline and output.read_bytes() != b"Ziran":
                     time.sleep(0.05)
                 assert output.read_bytes() == b"Ziran", (output.read_bytes(), log.read_text())
+                run(["xdotool", "key", "Return"], env)
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and output.read_bytes() != b"Ziran\r":
+                    time.sleep(0.05)
+                assert output.read_bytes() == b"Ziran\r", (
+                    "Physical Return did not reach the terminal child as carriage return",
+                    output.read_bytes(), log.read_text())
+                # Several editing keys can arrive in one desktop poll. Every
+                # queued key must get its own UI frame without waiting for an
+                # unrelated later event to wake the window again.
+                run(["xdotool", "key", "--delay", "0", "Left", "Right", "Return"], env)
+                expected = b"Ziran\r\x1b[D\x1b[C\r"
+                deadline = time.monotonic() + 0.3
+                while time.monotonic() < deadline and output.read_bytes() != expected:
+                    time.sleep(0.01)
+                assert output.read_bytes() == expected, (
+                    "A batched editing key remained queued after the input frames",
+                    output.read_bytes(), log.read_text())
+                typed = len(expected)
                 run(["xset", "r", "rate", "250", "12"], env)
                 run(["xdotool", "keydown", "ctrl", "keydown", "a"], env)
                 time.sleep(0.15)
-                early = output.read_bytes()[5:]
+                early = output.read_bytes()[typed:]
                 assert early == b"\x01", ("Held key flooded the child", early)
                 time.sleep(0.6)
                 run(["xdotool", "keyup", "a", "keyup", "ctrl"], env)
                 time.sleep(0.15)
-                repeated = output.read_bytes()[5:]
+                repeated = output.read_bytes()[typed:]
                 # Xvfb may coalesce or catch up repeat events around a slower
                 # saved-IR startup. The delay check above rejects pre-repeat
                 # flooding; here every delivered event must be the held key.
@@ -190,7 +209,7 @@ def main():
                     except subprocess.TimeoutExpired:
                         app.kill()
                         app.wait(timeout=3)
-    print("Terminal executable: CLI, real graphics, child input, held/repeated keys, menu ownership and owned-window close passed")
+    print("Terminal executable: CLI, real graphics, child text/Return and batched key input, held/repeated keys, menu ownership and owned-window close passed")
 
 
 if __name__ == "__main__":
