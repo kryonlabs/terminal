@@ -44,18 +44,13 @@ jobs:
           test "$(cat VERSION)" = "$RELEASE_VERSION"
           git diff --exit-code -- VERSION
 
-      - name: Route locked Git sources to Gitea
-        run: |
-          set -eu
-          git config --global url.https://git.waozi.xyz/ziranlang/.insteadOf https://github.com/ziranlang/
-          git config --global url.https://git.waozi.xyz/kryonlabs/.insteadOf https://github.com/kryonlabs/
-          git config --global url.https://git.waozi.xyz/vendor/videolan-dav1d.git.insteadOf https://github.com/videolan/dav1d.git
-          git config --global url.https://git.waozi.xyz/vendor/aomedia-aom.git.insteadOf https://aomedia.googlesource.com/aom
-
       - name: Verify native Build prerequisites
         run: |
-          set -eu
-          for tool in cc cmake curl dbus-run-session desktop-file-validate dpkg-deb dpkg-shlibdeps exo-open file git import jq make pkg-config python3 rg tesseract thunar xauth xclip xdotool xset xwininfo xvfb-run; do
+          set -euo pipefail
+          test "$(uname -s):$(uname -m)" = Linux:x86_64
+          . /etc/os-release
+          printf 'Build host: %s (%s)\n' "$PRETTY_NAME" "$(uname -m)"
+          for tool in cc cmake curl dbus-run-session desktop-file-validate diff dpkg-deb dpkg-shlibdeps exo-open file git import jq make pkg-config python3 rg sha256sum tesseract thunar timeout xauth xclip xdotool xset xwininfo xvfb-run; do
             if ! command -v "$tool" >/dev/null; then
               printf 'Missing native Build prerequisite: %s\n' "$tool" >&2
               exit 1
@@ -64,11 +59,68 @@ jobs:
           pkg-config --print-errors --exists sdl2 cairo pangocairo fontconfig freetype2 glib-2.0 libwebpdemux libwebp gtk+-3.0 x11 xcb
           tesseract --list-langs | grep -Fx eng >/dev/null
           df -h . "$RUNNER_TEMP"
-          printf 'XDG_CACHE_HOME=%s\n' "$RUNNER_TEMP/terminal-cache" >> "$GITHUB_ENV"
+          # Allow room for a cold SDK, locked sources and native test outputs.
+          for directory in . "$RUNNER_TEMP"; do
+            available=$(df -Pk "$directory" | awk 'NR == 2 { print $4 }')
+            if [ "$available" -lt 2097152 ]; then
+              printf 'Terminal requires at least 2 GiB free in %s for a cold build.\n' "$directory" >&2
+              exit 1
+            fi
+          done
+          {
+            printf 'ImageOS=%s-%s-cc%s\n' "$ID" "$VERSION_ID" "$(cc -dumpfullversion -dumpversion)"
+            printf 'XDG_CACHE_HOME=%s/terminal-cache\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify public locked revisions on Gitea
+        run: |
+          set -euo pipefail
+          # Use the same public routes for the preflight and the package fetch.
+          export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/terminal-gitconfig"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+          while read -r upstream mirror; do
+            git config --global url."$mirror".insteadOf "$upstream"
+          done <<'MIRRORS'
+          https://github.com/ziranlang/ https://git.waozi.xyz/ziranlang/
+          https://github.com/kryonlabs/ https://git.waozi.xyz/kryonlabs/
+          https://github.com/AOMediaCodec/libavif.git https://git.waozi.xyz/vendor/aomediacodec-libavif.git
+          https://github.com/libsndfile/libsamplerate.git https://git.waozi.xyz/vendor/libsndfile-libsamplerate.git
+          https://github.com/libsdl-org/SDL.git https://git.waozi.xyz/vendor/libsdl-org-sdl.git
+          https://github.com/videolan/dav1d.git https://git.waozi.xyz/vendor/videolan-dav1d.git
+          https://github.com/webmproject/libwebp.git https://git.waozi.xyz/vendor/webmproject-libwebp.git
+          https://github.com/xiph/opus.git https://git.waozi.xyz/vendor/xiph-opus.git
+          https://aomedia.googlesource.com/aom https://git.waozi.xyz/vendor/aomedia-aom.git
+          MIRRORS
+          locked=$(jq -er '(.toolchain, .packages[]) | [.url, .commit] | @tsv' ziran.lock)
+          while IFS=$'\t' read -r url commit; do
+            remote=$(git ls-remote --get-url "$url")
+            if [[ ! "$remote" =~ ^https://git\.waozi\.xyz/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\.git$ || ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+              printf 'No canonical public route for locked source %s at %s\n' "$url" "$commit" >&2
+              exit 1
+            fi
+            repository=${remote#https://git.waozi.xyz/}
+            endpoint="https://git.waozi.xyz/api/v1/repos/${repository%.git}/git/commits/$commit"
+            # Thin vendor mirrors can advertise the exact commit over Git
+            # even when the REST commit endpoint cannot describe their tree.
+            refs=$(timeout 12s git -c credential.helper= ls-remote "$remote")
+            if ! awk -v commit="$commit" '$1 == commit { found = 1 } END { exit !found }' <<< "$refs" &&
+               ! curl -qfsS --connect-timeout 5 --max-time 12 "$endpoint" | jq -e --arg commit "$commit" '.sha == $commit' >/dev/null; then
+              printf 'Public locked revision is unavailable: %s at %s\n' "$repository" "$commit" >&2
+              exit 1
+            fi
+            printf 'Public lock verified: %s %s\n' "$repository" "$commit"
+          done <<< "$locked"
+          {
+            printf 'GIT_CONFIG_GLOBAL=%s\n' "$GIT_CONFIG_GLOBAL"
+            printf 'GIT_CONFIG_NOSYSTEM=1\nGIT_TERMINAL_PROMPT=0\n'
+          } >> "$GITHUB_ENV"
 
       - name: Set up the locked compiler and packages
         id: ziran
         uses: https://git.waozi.xyz/ziranlang/ziran/.github/actions/setup@979159a55bcf1f9edb9eb8f26ea10aca421412e2
+        env:
+          # The setup action builds the lock's compiler before fetching sources.
+          ZIRAN_PINNED_LAUNCHER: '1'
         with:
           project: kryonlabs/terminal
           path: ziranlang/ziran
@@ -78,19 +130,28 @@ jobs:
         env:
           SDK_ROOT: ${{ steps.ziran.outputs.root }}
           SDK_COMMIT: ${{ steps.ziran.outputs.commit }}
+          SDK_ORIGIN: ${{ steps.ziran.outputs.toolchain }}
+          SDK_COMPILED: ${{ steps.ziran.outputs.compiled }}
         run: |
-          set -eu
+          set -euo pipefail
+          test "$(jq -er .toolchain.commit ziran.lock)" = "$SDK_COMMIT"
           test "$(git -C "$SDK_ROOT" rev-parse HEAD)" = "$SDK_COMMIT"
-          locked_root=$("$SDK_ROOT/build/bin/ziran" pkg path ziran --offline --locked)
+          locked_root=$(ZIRAN_PINNED_LAUNCHER=1 "$SDK_ROOT/build/bin/ziran" pkg path ziran --offline --locked)
           test "$(git -C "$locked_root" rev-parse HEAD)" = "$SDK_COMMIT"
-          if [ "$locked_root" != "$SDK_ROOT" ]; then
+          if [ "$locked_root" != "$SDK_ROOT" ] &&
+             { ! diff -qr --no-dereference "$SDK_ROOT/build/bin" "$locked_root/build/bin" >/dev/null 2>&1 ||
+               ! cmp -s "$SDK_ROOT/build/libziran.a" "$locked_root/build/libziran.a"; }; then
             install -d "$locked_root/build/bin"
             cp -a --reflink=auto "$SDK_ROOT/build/bin/." "$locked_root/build/bin/"
             install -m 0644 "$SDK_ROOT/build/libziran.a" "$locked_root/build/libziran.a"
+            printf 'Staged the exact SDK in the locked package checkout.\n'
           fi
           test -x "$locked_root/build/bin/ziran"
           cmp "$SDK_ROOT/build/bin/ziran" "$locked_root/build/bin/ziran"
           cmp "$SDK_ROOT/build/libziran.a" "$locked_root/build/libziran.a"
+          printf 'SDK %s from %s (%s C files compiled in setup); reused for the locked build\n' \
+            "$SDK_COMMIT" "$SDK_ORIGIN" "$SDK_COMPILED"
+          sha256sum ziran.lock "$locked_root/build/bin/ziran" "$locked_root/build/libziran.a"
 
       - name: Build, test and package Terminal
         run: |
