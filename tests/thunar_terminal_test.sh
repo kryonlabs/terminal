@@ -63,7 +63,8 @@ install -m 755 "$record_script" "$prefix/bin/terminal"
 printf '%s\n' 'TerminalEmulator=terminal' > "$work/config/xfce4/helpers.rc"
 export XDG_CONFIG_HOME="$work/config"
 export XDG_DATA_HOME="$work/data"
-export XDG_DATA_DIRS="$prefix/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+# Keep the standard MIME database and GTK icon data when XDG_DATA_DIRS is unset.
+export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export XDG_RUNTIME_DIR="$work/runtime"
 export PATH="$prefix/bin:$PATH"
 export HOME="$work"
@@ -240,7 +241,11 @@ DISPLAY="$private_display" SHELL="$record_shell" NO_AT_BRIDGE=1 GIO_USE_VFS=loca
 thunar_session=$!
 launch_pids="$thunar_session"
 thunar_window=$(DISPLAY="$private_display" timeout 15s xdotool search --sync --onlyvisible --class Thunar | head -n 1)
-test -n "$thunar_window"
+if [ -z "$thunar_window" ]; then
+    printf '%s\n' 'Thunar did not open a window on the private display.' >&2
+    tail -n 20 "$work/thunar.log" >&2
+    exit 1
+fi
 thunar_pid=$(DISPLAY="$private_display" xdotool getwindowpid "$thunar_window")
 launch_pids="$thunar_pid $thunar_session"
 thunar_action() {

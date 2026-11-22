@@ -50,7 +50,7 @@ jobs:
           test "$(uname -s):$(uname -m)" = Linux:x86_64
           . /etc/os-release
           printf 'Build host: %s (%s)\n' "$PRETTY_NAME" "$(uname -m)"
-          for tool in cc cmake curl dbus-run-session desktop-file-validate diff dpkg-deb dpkg-shlibdeps exo-open file git import jq make pkg-config python3 rg sha256sum tesseract thunar timeout xauth xclip xdotool xset xwininfo xvfb-run; do
+          for tool in cc cmake curl dbus-run-session desktop-file-validate diff dpkg-deb dpkg-shlibdeps exo-open file git go import jq make pkg-config python3 rg sha256sum tesseract thunar timeout tmux xauth xclip xdotool xfce4-mime-helper xset xwininfo xvfb-run; do
             if ! command -v "$tool" >/dev/null; then
               printf 'Missing native Build prerequisite: %s\n' "$tool" >&2
               exit 1
@@ -117,7 +117,7 @@ jobs:
 
       - name: Set up the locked compiler and packages
         id: ziran
-        uses: https://git.waozi.xyz/ziranlang/ziran/.github/actions/setup@979159a55bcf1f9edb9eb8f26ea10aca421412e2
+        uses: https://git.waozi.xyz/ziranlang/ziran/.github/actions/setup@62d90ff97d10373f44f428bfff538f75185512e5
         env:
           # The setup action builds the lock's compiler before fetching sources.
           ZIRAN_PINNED_LAUNCHER: '1'
@@ -125,6 +125,7 @@ jobs:
           project: kryonlabs/terminal
           path: ziranlang/ziran
           fetch: true
+          jobs: 1
 
       - name: Reuse the exact SDK in the locked package cache
         env:
@@ -154,6 +155,8 @@ jobs:
           sha256sum ziran.lock "$locked_root/build/bin/ziran" "$locked_root/build/libziran.a"
 
       - name: Build, test and package Terminal
+        env:
+          SHELL: /bin/sh
         run: |
           set -eu
           unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY DBUS_SESSION_BUS_ADDRESS ICEAUTHORITY SESSION_MANAGER XDG_RUNTIME_DIR XDG_SESSION_ID

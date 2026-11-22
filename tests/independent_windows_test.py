@@ -45,7 +45,8 @@ def main():
                    LP_NUM_THREADS="1", OMP_NUM_THREADS="1")
         # Isolate the legacy runtime's singleton lock as well as the display.
         # A failing old executable can only replace a window from this fixture.
-        socket = str(work / "tmux.sock")
+        # Keep the socket private even when the runner checkout has a long path.
+        socket = "tmux.sock"
         sessions = ("terminal-test-window-first", "terminal-test-window-second")
         outputs = [work / (name + ".bytes") for name in sessions]
         apps = []
@@ -53,7 +54,8 @@ def main():
         server_started = False
 
         def tmux(*arguments):
-            return run(["tmux", "-S", socket, "-f", "/dev/null", *arguments], env).stdout.strip()
+            return run(["tmux", "-S", socket, "-f", "/dev/null", *arguments], env,
+                       cwd=work).stdout.strip()
 
         def attached(name):
             return tmux("display-message", "-p", "-t", "=" + name + ":", "#{session_attached}")
@@ -62,7 +64,8 @@ def main():
             log = (work / (name + "-" + str(len(apps)) + ".log")).open("w")
             logs.append(log)
             app = subprocess.Popen([binary, "--disable-server", "--dynamic-title-mode=ignore",
-                                    "--title", name, "--shell", "/bin/sh", "--execute",
+                                    "--title", name, "--working-directory", str(work),
+                                    "--shell", "/bin/sh", "--execute",
                                     "/usr/bin/tmux", "-S", socket, "attach-session", "-t", "=" + name],
                                    env=env, stdout=log, stderr=subprocess.STDOUT)
             apps.append(app)
