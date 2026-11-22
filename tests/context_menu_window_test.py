@@ -55,8 +55,8 @@ def screenshot_text(window, env, root):
                    check=True, timeout=5, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
     result = subprocess.run(['tesseract', str(image), 'stdout', '--psm', '4'],
-                            env=env, check=True, timeout=8, text=True,
-                            capture_output=True)
+                            env=dict(env, OMP_THREAD_LIMIT='1'), check=True, timeout=8,
+                            text=True, capture_output=True)
     return '\n'.join(normalized(line) for line in result.stdout.splitlines())
 
 
