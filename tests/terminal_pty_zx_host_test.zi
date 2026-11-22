@@ -1,0 +1,27 @@
+using Bundle :: #import "std/bundle_host";
+PtyHost :: #import "terminal_pty_linux_host";
+
+main :: (argc: s32, argv: **u8) -> s32 {
+    if argc != 2 { return 2 }
+    bundle := OpenBundle(argv[1])
+    if bundle == null { return 2 }
+    defer CloseBundle(bundle)
+
+    host: PtyHost.PtyHost
+    defer PtyHost.Dispose(*host)
+    bindings: [PtyHost.BindingCount]HostBinding
+    if !PtyHost.FillBindings(*host, bindings[:]) { return 2 }
+    instance := InstantiateBundle(bundle, *bindings[0], cast(u64)bindings.count)
+    if instance == null { return 2 }
+    defer CloseBundleInstance(instance)
+
+    status: s64 = -1
+    has_status: s32
+    ran := RunBundleInstance(instance, *status, *has_status)
+    if ran == 0 || has_status == 0 || status != 0 {
+        print("PTY ZX test failed (ran=%, result=%, status=%)\n", ran, has_status, status)
+        return 1
+    }
+    print("ZX PTY started the shell, read its prompt, wrote input, resized, and closed.\n")
+    return 0
+}

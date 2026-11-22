@@ -5,6 +5,16 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 unset DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS ENV BASH_ENV
 ziran=${ZIRAN:-"$root/scripts/ziran.sh"}
+locked=${TERMINAL_PACKAGE_LOCKED:-0}
+if test "$locked" = 1 && test -f ziran.local.toml; then
+    echo 'Terminal: the locked package test requires a checkout without local overrides.' >&2
+    exit 1
+fi
+if ! git_root=$(git rev-parse --show-toplevel 2>/dev/null) || test "$git_root" != "$root"; then
+    echo 'Terminal: the package consumer test requires the actual Terminal Git checkout.' >&2
+    exit 1
+fi
+revision=$(git rev-parse --verify HEAD)
 lock_flags=
 if test ! -f ziran.local.toml; then lock_flags=--locked; fi
 compiler=$("$ziran" pkg path ziran $lock_flags)/build/bin/ziran
@@ -15,42 +25,51 @@ trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir -p "$work/src"
 cp tests/package_consumer.zi "$work/src/consumer.zi"
 cp tests/terminal_pane_widget_host.zi tests/terminal_clipboard_host.zi "$work/src/"
-cat > "$work/ziran.toml" <<'MANIFEST'
-[package]
-name = "terminal_consumer"
-entry = "src/consumer.zi"
-module_roots = ["src"]
-
-[toolchain]
-git = "https://github.com/ziranlang/ziran.git"
-ref = "master"
-
-[dependencies.kryon]
-git = "https://github.com/kryonlabs/kryon.git"
-ref = "master"
-MANIFEST
-python3 - "$work/ziran.local.toml" "$root" "$compiler" "$kryon" <<'PY'
+python3 - "$work" "$root" "$compiler" "$kryon" "$revision" "$locked" <<'PYTEST'
 import json
 import pathlib
 import sys
-path, terminal, compiler, kryon = sys.argv[1:]
-toolchain = str(pathlib.Path(compiler).parents[2])
-pathlib.Path(path).write_text('[overrides]\n' + ''.join(
-    f'{name} = {json.dumps(value)}\n'
-    for name, value in [('ziran', toolchain), ('terminal', terminal), ('kryon', kryon)]))
-PY
+import tomllib
+
+work, terminal, compiler, kryon, revision, locked = sys.argv[1:]
+work = pathlib.Path(work)
+terminal = pathlib.Path(terminal)
+manifest = tomllib.loads((terminal / 'ziran.toml').read_text())
+with (work / 'ziran.toml').open('w') as output:
+    output.write('[package]\nname = "terminal_consumer"\n'
+                 'entry = "src/consumer.zi"\nmodule_roots = ["src"]\n')
+    for section, source in (
+        ('toolchain', manifest['toolchain']),
+        ('dependencies.kryon', manifest['dependencies']['kryon']),
+        ('dependencies.terminal', {'git': 'https://git.waozi.xyz/kryonlabs/terminal.git', 'ref': revision}),
+    ):
+        output.write(f'\n[{section}]\n'
+                     f'git = {json.dumps(source["git"])}\n'
+                     f'ref = {json.dumps(source["ref"])}\n')
+if locked != '1':
+    toolchain = str(pathlib.Path(compiler).parents[2])
+    (work / 'ziran.local.toml').write_text('[overrides]\n' + ''.join(
+        f'{name} = {json.dumps(value)}\n'
+        for name, value in [('ziran', toolchain), ('terminal', str(terminal)), ('kryon', kryon)]))
+PYTEST
 cd "$work"
-"$compiler" add https://github.com/kryonlabs/terminal.git --name terminal
 consumer_flags=
-if test "${TERMINAL_PACKAGE_LOCKED:-0}" = 1; then
-    # Test committed Git objects rather than local work in progress.
-    rm ziran.local.toml
+if test "$locked" = 1; then
+    "$compiler" lock
     consumer_flags=--locked
+else
+    # This fixture tests the working sources and their already-resolved dependencies.
+    "$compiler" lock --offline
 fi
-python3 - <<'PY'
+python3 - "$revision" "$locked" <<'PY'
 import json
-lock = json.load(open('ziran.lock'))
-print('terminal consumer dependency:', next(p['commit'] for p in lock['packages'] if p['name'] == 'terminal'))
+import sys
+with open('ziran.lock') as source:
+    lock = json.load(source)
+resolved = next(p['commit'] for p in lock['packages'] if p['name'] == 'terminal')
+if sys.argv[2] == '1' and resolved != sys.argv[1]:
+    raise SystemExit('Terminal consumer did not resolve the checked-out release commit')
+print('terminal consumer dependency:', resolved)
 PY
 "$compiler" check --project $consumer_flags src/consumer.zi
 printf '%s\n' '#import "terminal/terminal_pane_render"' > src/private.zi

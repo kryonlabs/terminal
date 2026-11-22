@@ -1,0 +1,37 @@
+using Bundle :: #import "std/bundle_host";
+using Timer :: #import "std/timer_linux";
+Screen :: #import "terminal_screen_linux_host";
+#import "terminal_clipboard_host";
+
+main :: (argc: s32, argv: **u8) -> s32 {
+    if argc != 2 { return 2 }
+    bundle := OpenBundle(argv[1])
+    if bundle == null { return 2 }
+    defer CloseBundle(bundle)
+
+    host: Screen.ScreenHost
+    defer Screen.Dispose(*host)
+    bindings: [Screen.BindingCount]HostBinding
+    if !Screen.FillBindings(*host, bindings[:]) { return 2 }
+    instance := InstantiateBundle(bundle, *bindings[0], cast(u64)bindings.count)
+    if instance == null { return 2 }
+    defer CloseBundleInstance(instance)
+
+    for attempt: 0..99 {
+        unused attempt
+        status: s64 = -1
+        has_status: s32
+        if RunBundleInstance(instance, *status, *has_status) == 0 || has_status == 0 { return 1 }
+        if status == 0 {
+            print("Terminal ZX guest read a styled emulator cell, resized the emulator and read shell output.\n")
+            return 0
+        }
+        if status != -1 {
+            print("Terminal screen ZX test returned %\n", status)
+            return 1
+        }
+        if !SleepMilliseconds(20) { return 1 }
+    }
+    print("Terminal screen ZX test timed out waiting for shell output.\n")
+    return 1
+}

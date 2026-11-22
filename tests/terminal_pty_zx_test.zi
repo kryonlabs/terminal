@@ -1,0 +1,30 @@
+Pty :: #import "terminal_pty_host";
+
+WaitFor :: (handle: s32, pattern: string) -> bool {
+    buffer: [128]u8
+    matched: s32
+    for attempt: 0..49 {
+        unused attempt
+        count := Pty.PtyRead(handle, buffer[:], 20)
+        if count < 0 { return false }
+        for index: 0..count - 1 {
+            if buffer[index] == pattern[matched] { matched += 1 }
+            else { matched = 0 }
+            if matched == pattern.count { return true }
+        }
+    }
+    return false
+}
+
+main :: () -> s32 {
+    handle := Pty.PtyOpen("/", "/bin/sh", "printf 'READY:'; read word; printf 'GOT:%s\\n' \"$word\"; stty size", 40, 8)
+    if handle <= 0 { return 1 }
+    if !WaitFor(handle, "READY:") { return 2 }
+    if !Pty.PtyResize(handle, 75, 17) { return 3 }
+    input: [6]u8 = .{115, 104, 101, 108, 108, 10}
+    if Pty.PtyWrite(handle, input[:]) != 6 { return 4 }
+    if !WaitFor(handle, "GOT:shell\r\n17 75") { return 5 }
+    if !Pty.PtyClose(handle) { return 6 }
+    if Pty.PtyResize(handle, 40, 8) { return 7 }
+    return 0
+}

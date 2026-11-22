@@ -1,8 +1,5 @@
-#program_export
-AppendTerminalPaneUTF8Codepoint :: (output: *u8, output_size: s32,
-    used: *s32, codepoint: u32) -> bool {
-    if output == null || used == null || output_size <= 0 ||
-       used.* < 0 || used.* >= output_size { return false }
+AppendCodepoint :: (output: []u8, used: *s32, codepoint: u32) -> bool {
+    if used == null || used.* < 0 || used.* >= output.count { return false }
     output[used.*] = 0
     if codepoint == 0 || codepoint > 0x10ffff { return false }
 
@@ -14,7 +11,7 @@ AppendTerminalPaneUTF8Codepoint :: (output: *u8, output_size: s32,
     } else if codepoint >= 0x80 {
         width = 2
     }
-    if used.* + width >= output_size { return false }
+    if used.* + width >= output.count { return false }
 
     if width == 1 {
         output[used.*] = cast(u8)codepoint
@@ -34,4 +31,15 @@ AppendTerminalPaneUTF8Codepoint :: (output: *u8, output_size: s32,
     used.* += width
     output[used.*] = 0
     return true
+}
+
+#if !#defined(KRYON_ZX) {
+    Bytes :: #import "std/byte_text_linux";
+
+    #program_export
+    AppendTerminalPaneUTF8Codepoint :: (output: *u8, output_size: s32,
+        used: *s32, codepoint: u32) -> bool {
+        if output == null || output_size <= 0 { return false }
+        return AppendCodepoint(Bytes.BytesFromPointer(output, cast(u64)output_size), used, codepoint)
+    }
 }

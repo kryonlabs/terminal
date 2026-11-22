@@ -1,0 +1,63 @@
+// A guest terminal renders the existing emulator's cells and drives its PTY.
+#scope_file
+host_api :: #system_library "host_api";
+
+#scope_export
+CellWords :: 7;
+ScreenWords :: 10;
+
+ScreenState :: struct {
+    cols: s32
+    rows: s32
+    visible_lines: s32
+    cursor_col: s32
+    cursor_row: s32
+    cursor_style: s32
+    cursor_visible: bool
+    running: bool
+    foreground: s32
+    background: s32
+}
+
+ScreenCell :: struct {
+    codepoint: u32
+    combining: u32
+    foreground: s32
+    background: s32
+    underline: s32
+    hyperlink: s32
+    style: s32
+}
+
+ScreenOpen :: (directory: string, shell: string, command: string, cols: s32, rows: s32) -> s32 #reads #foreign host_api;
+ScreenPoll :: (handle: s32) -> s32 #foreign host_api;
+ScreenResize :: (handle: s32, cols: s32, rows: s32) -> bool #foreign host_api;
+ScreenClose :: (handle: s32) -> bool #foreign host_api;
+ScreenWrite :: (handle: s32, text: string) -> s32 #reads #foreign host_api;
+ScreenKey :: (handle: s32, key: s32, modifiers: s32) -> s32 #foreign host_api;
+ScreenInput :: (handle: s32, key: s32, modifiers: s32, typed: []u32) -> bool #reads #foreign host_api;
+ScreenPaste :: (handle: s32) -> bool #foreign host_api;
+ScreenCopy :: (handle: s32, first_row: s32, first_col: s32, last_row: s32, last_col: s32) -> bool #foreign host_api;
+
+#scope_file
+ReadState :: (handle: s32, output: []s32) -> bool #foreign host_api;
+ReadRow :: (handle: s32, row: s32, output: []s32) -> s32 #foreign host_api;
+
+#scope_export
+ScreenRead :: (handle: s32) -> ScreenState {
+    values: [ScreenWords]s32
+    if !ReadState(handle, values[:]) { return .{} }
+    return .{values[0], values[1], values[2], values[3], values[4], values[5],
+        values[6] != 0, values[7] != 0, values[8], values[9]}
+}
+
+ScreenReadRow :: (handle: s32, row: s32, output: []s32) -> s32 {
+    return ReadRow(handle, row, output)
+}
+
+ScreenRowCell :: (words: []s32, col: s32) -> ScreenCell {
+    if col < 0 || col >= words.count / CellWords { return .{} }
+    start := col * CellWords
+    return .{cast(u32)words[start], cast(u32)words[start+1], words[start+2],
+        words[start+3], words[start+4], words[start+5], words[start+6]}
+}

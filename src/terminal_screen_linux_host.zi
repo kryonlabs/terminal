@@ -1,0 +1,234 @@
+// Keep the platform's terminal engine and PTY ownership on the native side.
+using Bundle :: #import "std/bundle_host";
+using Bytes :: #import "std/byte_text_linux";
+using CString :: #import "std/c_string";
+Engine :: #import "terminal";
+Screen :: #import "terminal_screen_host";
+Keys :: #import "terminal_pane_keys";
+Clipboard :: #import "terminal_clipboard";
+Selection :: #import "terminal_pane_selection";
+SystemClipboard :: #import "kryon/system_clipboard";
+
+#scope_file
+MaxHandle :: 2147483647;
+MaxText :: 4096;
+libc :: #system_library "libc";
+GetEnvironment :: (name: *u8) -> *u8 #foreign libc "getenv";
+Session :: struct { handle: s32; terminal: Engine.Terminal }
+
+#scope_export
+BindingCount :: 11;
+ScreenHost :: struct {
+    sessions: [8]Session
+    next_handle: s32
+    module_name: [21]u8
+    names: [BindingCount][13]u8
+    clipboard: Clipboard.ClipboardBuffer
+    clipboard_text: [Clipboard.CLIPBOARD_BUFFER_SIZE]u8
+}
+
+#scope_file
+InRange :: (value: HostValue, low: s64, high: s64) -> bool {
+    return value.kind == cast(s32)HostValueKind.HostInteger &&
+        value.integer >= low && value.integer <= high
+}
+
+TextValid :: (value: HostValue, limit: s32) -> bool {
+    return value.kind == cast(s32)HostValueKind.HostString && value.length <= cast(usize)limit &&
+        (value.length == 0 || value.data != null)
+}
+
+CStringFor :: (value: HostValue, output: []u8) -> bool {
+    if !TextValid(value, cast(s32)output.count - 1) { return false }
+    length := cast(s32)value.length
+    for index: 0..length - 1 {
+        if value.data[index] == 0 { return false }
+        output[index] = value.data[index]
+    }
+    output[length] = 0
+    return true
+}
+
+Dimensions :: (cols: HostValue, rows: HostValue) -> bool {
+    return InRange(cols, 8, Engine.MAX_COLS) && InRange(rows, 4, Engine.MAX_ROWS)
+}
+
+Find :: (host: *ScreenHost, handle: s32) -> *Session {
+    for index: 0..host.sessions.count - 1 {
+        if host.sessions[index].handle == handle { return *host.sessions[index] }
+    }
+    return null
+}
+
+Open :: (host: *ScreenHost, args: *HostValue) -> s32 {
+    if host.next_handle == MaxHandle || !Dimensions(args[3], args[4]) { return 0 }
+    session := Find(host, 0)
+    if session == null { return 0 }
+    directory: [MaxText]u8
+    shell: [MaxText]u8
+    command: [MaxText]u8
+    if !CStringFor(args[0], directory[:]) || !CStringFor(args[1], shell[:]) ||
+        !CStringFor(args[2], command[:]) { return 0 }
+    start := *directory[0]
+    if directory[0] == 0 {
+        home: [5]u8
+        CopyCString("HOME", home[:])
+        start = GetEnvironment(*home[0])
+    }
+    Engine.terminal_init(*session.terminal)
+    if Engine.terminal_spawn(*session.terminal, start, *shell[0], *command[0],
+        cast(s32)args[3].integer, cast(s32)args[4].integer) == 0 {
+        Engine.terminal_close(*session.terminal)
+        return 0
+    }
+    host.next_handle += 1
+    session.handle = host.next_handle
+    return session.handle
+}
+
+Close :: (session: *Session) {
+    session.handle = 0
+    Engine.terminal_close(*session.terminal)
+}
+
+WriteInput :: (context: *void, bytes: *u8, count: s32) -> s32 {
+    return Engine.terminal_write(cast(*Engine.Terminal)context, cast(*void)bytes, count)
+}
+
+Input :: (term: *Engine.Terminal, key: s32, modifiers: s32, typed: HostValue) -> bool {
+    if typed.kind != cast(s32)HostValueKind.HostSlice || typed.length > 32 ||
+        TextFromCString(typed.type_name) != "[]u32" ||
+        (typed.length > 0 && typed.elements == null) { return false }
+    codepoints: [32]u32
+    length := cast(s32)typed.length
+    for index: 0..length - 1 {
+        scalar := typed.elements[index]
+        if scalar.kind != cast(s32)HostValueKind.HostUnsigned || scalar.bits == 0 || scalar.bits > 0x10ffff { return false }
+        codepoints[index] = cast(u32)scalar.bits
+    }
+    key_buffer: [1]s32 = .[key]
+    frame: Keys.KeyboardFrame
+    if key != 0 { frame.keys = key_buffer[:] }
+    frame.mods = modifiers
+    frame.codepoints = codepoints[:length]
+    state: Keys.TerminalPaneInputState
+    input: Keys.TerminalPaneInput
+    input.write_text = WriteInput
+    input.userdata = cast(*void)term
+    input.state = *state
+    input.mode = .{term.application_cursor_keys, term.application_keypad, term.modify_other_keys}
+    return Keys.PumpTerminalPaneKeyboardInput(input, frame) != 0
+}
+
+SelectionLine :: (context: *void, row: s32, output: *u8, size: s32) -> s32 {
+    Engine.terminal_visible_line(cast(*Engine.Terminal)context, row, output, size)
+    return 1
+}
+
+SelectionWrapped :: (context: *void, row: s32) -> s32 {
+    return Engine.terminal_visible_line_wrapped(cast(*Engine.Terminal)context, row)
+}
+
+Copy :: (host: *ScreenHost, term: *Engine.Terminal, args: *HostValue) -> bool {
+    lines := Engine.terminal_visible_line_count(term)
+    if !InRange(args[1], 0, lines - 1) || !InRange(args[2], 0, term.cols) ||
+        !InRange(args[3], args[1].integer, lines - 1) || !InRange(args[4], 0, term.cols) { return false }
+    selection: Selection.TerminalPaneSelection
+    Selection.TerminalPaneSelectionSetRange(*selection, Selection.TERMINAL_PANE_SELECTION_CHAR, 0,
+        cast(s32)args[1].integer, cast(s32)args[2].integer, cast(s32)args[3].integer, cast(s32)args[4].integer)
+    return Selection.TerminalPaneSelectionCopyToClipboard(*selection, SelectionLine,
+        SelectionWrapped, cast(*void)term, cast(*void)(*host.clipboard)) != 0
+}
+
+OutputValid :: (output: HostValue, length: s32) -> bool {
+    return output.kind == cast(s32)HostValueKind.HostSlice &&
+        output.length == cast(usize)length && output.elements != null &&
+        TextFromCString(output.type_name) == "[]s32"
+}
+
+State :: (term: *Engine.Terminal, output: HostValue) -> bool {
+    if !OutputValid(output, Screen.ScreenWords) { return false }
+    values: [Screen.ScreenWords]s32 = .[term.cols, term.rows, Engine.terminal_visible_line_count(term),
+        term.cursor_col, term.cursor_row, term.cursor_style, term.cursor_visible, term.running,
+        term.default_fg, term.default_bg]
+    for index: 0..values.count - 1 { output.elements[index].integer = cast(s64)values[index] }
+    return true
+}
+
+Row :: (term: *Engine.Terminal, index: s32, output: HostValue) -> s32 {
+    if index >= Engine.terminal_visible_line_count(term) ||
+        !OutputValid(output, term.cols * Screen.CellWords) { return 0 }
+    for col: 0..term.cols - 1 {
+        cell := Engine.terminal_visible_cell(term, col, index)
+        if cell == null { return 0 }
+        values: [Screen.CellWords]s32 = .[cast(s32)cell.codepoint, cast(s32)cell.combining,
+            cell.fg, cell.bg, cell.underline, cell.hyperlink, cast(s32)cell.style]
+        for word: 0..values.count - 1 {
+            output.elements[col * Screen.CellWords + word].integer = cast(s64)values[word]
+        }
+    }
+    return term.cols
+}
+
+Call :: (context: *void, module: *u8, name: *u8, args: *HostValue, count: s32, result: *HostValue) -> s32 {
+    if TextFromCString(module) != "terminal_screen_host" { return 0 }
+    host := cast(*ScreenHost)context
+    function := TextFromCString(name)
+    result.kind = cast(s32)HostValueKind.HostInteger
+    if function == "ScreenOpen" && count == 5 {
+        result.integer = cast(s64)Open(host, args)
+        return 1
+    }
+    if count == 0 || !InRange(args[0], 1, MaxHandle) { return 0 }
+    session := Find(host, cast(s32)args[0].integer)
+    if session == null { return 1 }
+    term := *session.terminal
+    if function == "ScreenClose" && count == 1 {
+        Close(session)
+        result.integer = 1
+    } else if function == "ScreenPoll" && count == 1 {
+        result.integer = cast(s64)Engine.terminal_poll_bytes(term)
+    } else if function == "ScreenResize" && count == 3 && Dimensions(args[1], args[2]) {
+        cols := cast(s32)args[1].integer
+        rows := cast(s32)args[2].integer
+        Engine.terminal_resize(term, cols, rows)
+        result.integer = cast(s64)(term.cols == cols && term.rows == rows)
+    } else if function == "ScreenKey" && count == 3 && InRange(args[1], 1, Engine.KEY_F24_CODE) && InRange(args[2], 0, 7) {
+        result.integer = cast(s64)Engine.terminal_send_key(term, cast(s32)args[1].integer, cast(s32)args[2].integer)
+    } else if function == "ScreenWrite" && count == 2 && TextValid(args[1], MaxText) {
+        result.integer = cast(s64)Engine.terminal_write(term, cast(*void)args[1].data, cast(s32)args[1].length)
+    } else if function == "ScreenInput" && count == 4 && InRange(args[1], 0, 511) && InRange(args[2], 0, 7) {
+        result.integer = cast(s64)Input(term, cast(s32)args[1].integer, cast(s32)args[2].integer, args[3])
+    } else if function == "ScreenPaste" && count == 1 {
+        value := SystemClipboard.SystemClipboardText(host.clipboard_text[:])
+        result.integer = cast(s64)Clipboard.PasteText(*host.clipboard, value, term.bracketed_paste,
+            WriteInput, cast(*void)term)
+    } else if function == "ScreenCopy" && count == 5 {
+        result.integer = cast(s64)Copy(host, term, args)
+    } else if function == "ReadState" && count == 2 {
+        result.integer = cast(s64)State(term, args[1])
+    } else if function == "ReadRow" && count == 3 && InRange(args[1], 0, MaxHandle) {
+        result.integer = cast(s64)Row(term, cast(s32)args[1].integer, args[2])
+    } else { return 0 }
+    return 1
+}
+
+#scope_export
+FillBindings :: (host: *ScreenHost, bindings: []HostBinding) -> bool {
+    if host == null || bindings.count != BindingCount { return false }
+    names: [BindingCount]string = .["ScreenOpen", "ScreenClose", "ScreenPoll", "ScreenResize",
+        "ScreenKey", "ScreenWrite", "ReadState", "ReadRow", "ScreenInput", "ScreenPaste", "ScreenCopy"]
+    if !CopyCString("terminal_screen_host", host.module_name[:]) { return false }
+    for index: 0..bindings.count - 1 {
+        if !CopyCString(names[index], host.names[index][:]) { return false }
+        bindings[index] = .{module=*host.module_name[0], function=*host.names[index][0],
+            call=Call, context=cast(*void)host}
+    }
+    return true
+}
+
+Dispose :: (host: *ScreenHost) {
+    for index: 0..host.sessions.count - 1 {
+        if host.sessions[index].handle != 0 { Close(*host.sessions[index]) }
+    }
+}

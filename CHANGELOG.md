@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-22
+
+- Publish Linux DEB and AppImage packages alongside `Terminal.zx` and its
+  matching Linux ZX player. The player supplies the terminal screen and PTY
+  services used by the bundle.
 - Send text typed before Enter to the shell ahead of the Enter that commits
   it, as Kryon's desktop input hands them over together: lines typed faster
   than a frame no longer merge.

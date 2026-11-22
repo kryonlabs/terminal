@@ -31,9 +31,9 @@ DrawTerminalPaneGlyphCell :: (session: Sessions.Session, node: s32,
     bytes: [12]u8
     length: s32
     if codepoint == cast(u32)0 || codepoint == cast(u32)32 { return }
-    if !Text.AppendTerminalPaneUTF8Codepoint(*bytes[0], 12, *length, codepoint) { return }
+    if !Text.AppendCodepoint(bytes[:], *length, codepoint) { return }
     if combining != cast(u32)0 {
-        Text.AppendTerminalPaneUTF8Codepoint(*bytes[0], 12, *length, combining)
+        Text.AppendCodepoint(bytes[:], *length, combining)
     }
     Paint.PaintClippedLabel(session, node, TextView(bytes[0:length]),
         x, y, font_size, color, clip)

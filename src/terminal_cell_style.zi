@@ -1,0 +1,11 @@
+// Cell style bits shared by the emulator and its renderers.
+Bold :: 1;
+Italic :: 2;
+Underline :: 4;
+Inverse :: 8;
+Strike :: 16;
+WideContinuation :: 32;
+Faint :: 64;
+Conceal :: 128;
+Blink :: 256;
+Overline :: 512;

@@ -1,0 +1,35 @@
+// Linux launcher for the Terminal bundle installed beside this executable.
+Desktop :: #import "kryon/desktop_zx";
+Host :: #import "terminal_screen_linux_host";
+using Bundle :: #import "std/bundle_host";
+using Bytes :: #import "std/byte_text_linux";
+using CString :: #import "std/c_string";
+#import "std/text_buffer"
+
+libc :: #system_library "libc";
+ReadLink :: (path: *u8, output: *u8, size: usize) -> isize #foreign libc "readlink";
+
+BundlePath :: (path: []u8) -> string {
+    proc_path: [15]u8
+    if !CopyCString("/proc/self/exe", proc_path[:]) { return "" }
+    length := ReadLink(*proc_path[0], *path[0], cast(usize)path.count)
+    if length <= 0 || length >= cast(isize)path.count { return "" }
+    separator := cast(s32)length - 1
+    while separator >= 0 && path[separator] != 47 { separator -= 1 }
+    if separator < 0 || !CopyCString("Terminal.zx", path[separator+1:]) { return "" }
+    return TextUntilNul(path)
+}
+
+#program_export
+main :: (argc: s32, argv: **u8) -> s32 {
+    check := argc == 2 && TextFromCString(argv[1]) == "--check"
+    if argc != 1 && !check { print("Usage: terminal-zx-player [--check]\n"); return 2 }
+    path_bytes: [4096]u8
+    path := BundlePath(path_bytes[:])
+    if path == "" { print("Cannot locate Terminal.zx beside its player\n"); return 1 }
+    host: Host.ScreenHost
+    bindings: [Host.BindingCount]HostBinding
+    if !Host.FillBindings(*host, bindings[:]) { return 1 }
+    defer { Host.Dispose(*host) }
+    return Desktop.RunWithBindings(path, .{check=check}, bindings[:])
+}

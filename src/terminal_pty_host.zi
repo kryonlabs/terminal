@@ -1,0 +1,11 @@
+// Portable terminal I/O. Handles belong to the current bundle instance.
+#scope_file
+host_api :: #system_library "host_api";
+
+#scope_export
+PtyOpen :: (directory: string, shell: string, command: string, columns: s32, rows: s32) -> s32 #reads #foreign host_api;
+// Returns bytes read, zero on timeout, or -1 when the session is closed.
+PtyRead :: (handle: s32, output: []u8, wait_ms: s32) -> s32 #foreign host_api;
+PtyWrite :: (handle: s32, input: []u8) -> s32 #reads #foreign host_api;
+PtyResize :: (handle: s32, columns: s32, rows: s32) -> bool #foreign host_api;
+PtyClose :: (handle: s32) -> bool #foreign host_api;

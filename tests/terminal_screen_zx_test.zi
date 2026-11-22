@@ -1,0 +1,33 @@
+Screen :: #import "terminal_screen_host";
+
+handle: s32;
+phase: s32;
+
+main :: () -> s32 {
+    if phase == 0 {
+        handle = Screen.ScreenOpen("/", "/bin/sh",
+            "printf '\\033[31mR\\033[0m'; read word; printf '\\033[2;1H%s' \"$word\"", 40, 8)
+        if handle <= 0 { return 1 }
+        phase = 1
+    }
+    unused Screen.ScreenPoll(handle)
+    screen := Screen.ScreenRead(handle)
+    if screen.cols < 40 || screen.rows < 8 { return 2 }
+    words: [75 * Screen.CellWords]s32
+    if phase == 1 {
+        if Screen.ScreenReadRow(handle, 0, words[:screen.cols * Screen.CellWords]) != screen.cols { return 3 }
+        cell := Screen.ScreenRowCell(words[:], 0)
+        if cell.codepoint != cast(u32)82 { return -1 }
+        if cell.foreground != 1 { return 4 }
+        if !Screen.ScreenResize(handle, 75, 17) { return 5 }
+        if Screen.ScreenWrite(handle, "ZX") != 2 || Screen.ScreenKey(handle, 1, 0) <= 0 { return 6 }
+        phase = 2
+        return -1
+    }
+    if screen.cols != 75 || screen.rows != 17 { return 7 }
+    if Screen.ScreenReadRow(handle, 1, words[:]) != 75 { return 8 }
+    if Screen.ScreenRowCell(words[:], 0).codepoint != cast(u32)90 ||
+        Screen.ScreenRowCell(words[:], 1).codepoint != cast(u32)88 { return -1 }
+    if !Screen.ScreenClose(handle) || Screen.ScreenRead(handle).cols != 0 { return 9 }
+    return 0
+}

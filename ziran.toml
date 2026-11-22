@@ -9,7 +9,7 @@ ref = "5db3d3c39425d5dfe4bfe4a84e6f6e2e5a810ad0"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "c7286549f7741c48730cc983f14aed233cb47c37"
+ref = "a66edf19807c221b6f6818e0a54d13c2ad855241"
 
 [exports]
 app_host = "src/app/app_host.zi"

@@ -97,6 +97,33 @@ pty-native:
 		$(CC) -std=c11 -O1 -fPIC -I$(PTY_GEN) -c "$$source" -o "$${source%.c}.o"; \
 	done
 
+.PHONY: zx zx-window-test pty-zx-test screen-zx-test
+zx:
+	ZIRAN="$(ZIRAN)" CC="$(CC)" sh scripts/build-zx.sh "$(BUILD_DIR)"
+
+zx-window-test: zx
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u TMUX -u TMUX_PANE \
+		HARMONY_DESKTOP_RECOVERY=0 YUE_DESKTOP_RECOVERY=0 LP_NUM_THREADS=1 OMP_NUM_THREADS=1 xvfb-run -a -s '-screen 0 1024x768x24' \
+		env TERMINAL_PRIVATE_XVFB=1 SHELL=/bin/sh python3 tests/zx_window_test.py "$(BUILD_DIR)/terminal-zx-player"
+
+pty-zx-test:
+	$(ZIRAN) bundle --project $(LOCK_FLAGS) --root src --entry terminal_pty_zx_test:main \
+		-o $(BUILD_DIR)/terminal_pty_zx_test.zx tests/terminal_pty_zx_test.zi
+	set -e; ziran_root="$$($(ZIRAN) pkg path ziran $(LOCK_FLAGS))"; \
+		LDLIBS="$$ziran_root/build/libziran.a -lm -ldl -lpthread" \
+		$(ZIRAN) build --project $(LOCK_FLAGS) --root src --target=c --entry terminal_pty_zx_host_test:main \
+		--exe -o $(BUILD_DIR)/pty-zx-host-test tests/terminal_pty_zx_host_test.zi
+	$(BUILD_DIR)/pty-zx-host-test/terminal_pty_zx_host_test $(BUILD_DIR)/terminal_pty_zx_test.zx
+
+screen-zx-test:
+	$(ZIRAN) bundle --project $(LOCK_FLAGS) --root src --entry terminal_screen_zx_test:main \
+		-o $(BUILD_DIR)/terminal_screen_zx_test.zx tests/terminal_screen_zx_test.zi
+	set -e; ziran_root="$$($(ZIRAN) pkg path ziran $(LOCK_FLAGS))"; \
+		LDLIBS="$$ziran_root/build/libziran.a -lm -ldl -lpthread" \
+		$(ZIRAN) build --project $(LOCK_FLAGS) --root src --target=c --entry terminal_screen_zx_host_test:main \
+		--exe -o $(BUILD_DIR)/screen-zx-host-test tests/terminal_screen_zx_host_test.zi
+	$(BUILD_DIR)/screen-zx-host-test/terminal_screen_zx_host_test $(BUILD_DIR)/terminal_screen_zx_test.zx
+
 .PHONY: ziran-migration-check
 ziran-migration-check:
 	$(ZIRAN_MIGRATION_TEST)

@@ -1,0 +1,298 @@
+#scope_module
+using Geometry :: #import "kryon/geometry";
+using Drawing :: #import "kryon/drawing_props";
+using Frames :: #import "kryon/session";
+using Input :: #import "kryon/tree_input";
+using Keys :: #import "kryon/input_protocol";
+Box :: #import "kryon/box";
+Button :: #import "kryon/button";
+TabBar :: #import "kryon/tab_bar";
+Paint :: #import "kryon/paint_queue";
+Clock :: #import "kryon/Clock";
+Fonts :: #import "kryon/font_metrics";
+Keyboard :: #import "terminal_keyboard";
+Screen :: #import "terminal_screen_host";
+Metrics :: #import "terminal_pane_metrics";
+Selection :: #import "terminal_pane_selection";
+Colors :: #import "terminal_pane_profile_colors";
+Render :: #import "terminal_pane_render";
+Style :: #import "terminal_cell_style";
+
+MaxCols :: 240;
+MaxRows :: 120;
+TabHeight :: 34.0;
+DefaultFont :: 14;
+
+Tab :: struct {
+    handle: s32
+    scroll: s32
+    selection: Selection.TerminalPaneSelection
+}
+
+tabs: [8]Tab;
+active: s32;
+count: s32;
+started: bool;
+tab_scroll: s32;
+dragging: bool;
+drag_from: s32;
+font_size: s32 = DefaultFont;
+
+Grid :: struct {
+    bounds: Rectangle
+    cols: s32
+    rows: s32
+    width: s32
+    height: s32
+}
+
+Clamp :: (value: s32, low: s32, high: s32) -> s32 {
+    if value < low { return low }
+    if value > high { return high }
+    return value
+}
+
+Layout :: (viewport: Rectangle) -> Grid {
+    policy := Metrics.TerminalPaneMetricsPolicyFor(1.0)
+    grid: Grid
+    grid.bounds = Metrics.TerminalPaneContentBoundsFor(viewport, cast(s32)TabHeight, policy.padding)
+    grid.width = Fonts.GlyphWidth("M", font_size, "")
+    if grid.width < 6 { grid.width = font_size * 6 / 10 }
+    grid.height = Metrics.TerminalPaneLineHeightFor(Fonts.GlyphLineHeight(font_size, ""), font_size, policy)
+    grid.cols = Metrics.TerminalPaneClampCols(cast(s32)grid.bounds.width / grid.width, MaxCols, policy)
+    grid.rows = Metrics.TerminalPaneClampRows(cast(s32)grid.bounds.height / grid.height, MaxRows, policy)
+    return grid
+}
+
+NewTab :: (grid: Grid) {
+    if count >= tabs.count { return }
+    handle := Screen.ScreenOpen("", "", "", grid.cols, grid.rows)
+    if handle == 0 { return }
+    tabs[count] = .{handle=handle}
+    active = count
+    count += 1
+}
+
+CloseTab :: (index: s32) {
+    if index < 0 || index >= count { return }
+    unused Screen.ScreenClose(tabs[index].handle)
+    for position: index..count - 2 { tabs[position] = tabs[position + 1] }
+    count -= 1
+    tabs[count] = .{}
+    if active > index { active -= 1 }
+    if active >= count { active = count - 1 }
+    if active < 0 { active = 0 }
+}
+
+MoveTab :: (from: s32, to: s32) {
+    if from == to || from < 0 || from >= count || to < 0 || to >= count { return }
+    moved := tabs[from]
+    step: s32 = ifx from < to then 1 else -1
+    while from != to {
+        if active == from + step { active = from }
+        tabs[from] = tabs[from + step]
+        from += step
+    }
+    tabs[to] = moved
+    active = to
+}
+
+DrawTabs :: (frame: Session, viewport: Rectangle, grid: Grid) {
+    width := viewport.width - 42.0
+    labels: [8]string = .["Shell 1", "Shell 2", "Shell 3", "Shell 4", "Shell 5", "Shell 6", "Shell 7", "Shell 8"]
+    entries: [8]TabBar.Tab
+    for index: 0..count - 1 {
+        entries[index] = .{key=cast(u64)(100 + tabs[index].handle), label=labels[index], closeable=true}
+    }
+    if count > 0 && width > 0.0 {
+        props: TabBar.Props
+        props.key = 5
+        props.bounds = .{viewport.x, viewport.y, width, TabHeight}
+        props.selected_index = active
+        props.scale = 1.0
+        props.min_tab_width = 72
+        props.max_tab_width = 200
+        props.scroll_offset = tab_scroll
+        props.reorder_enabled = true
+        props.dragging = dragging
+        props.drag_from = drag_from
+        result := TabBar.Draw(frame, props, entries[:count])
+        tab_scroll = result.scroll_offset
+        dragging = result.dragging
+        drag_from = result.drag_from
+        if result.reordered_from >= 0 { MoveTab(result.reordered_from, result.reordered_to) }
+        if result.activated_index >= 0 && result.activated_index < count { active = result.activated_index }
+        if result.closed_index >= 0 { CloseTab(result.closed_index) }
+    }
+    add: Button.Props
+    add.key = 6
+    add.label = "+"
+    add.bounds = .{viewport.x + width + 4.0, viewport.y + 2.0, 36.0, TabHeight - 4.0}
+    add.disabled = count >= tabs.count
+    if Button.Draw(frame, add) != 0 { NewTab(grid) }
+}
+
+HandleShortcuts :: (key: s32, mods: s32, grid: Grid) -> bool {
+    control := (mods & KeyModifierControl) != 0
+    shift := (mods & KeyModifierShift) != 0
+    if !control { return false }
+    if key == #char "T" && shift { NewTab(grid); return true }
+    if key == #char "W" && shift { CloseTab(active); return true }
+    if key == KeyTab && count > 0 {
+        active = (active + (ifx shift then count - 1 else 1)) % count
+        return true
+    }
+    if key == #char "=" || key == #char "-" || key == #char "0" {
+        if key == #char "0" { font_size = DefaultFont }
+        else { font_size = Clamp(font_size + (ifx key == #char "=" then 1 else -1), 10, 32) }
+        return true
+    }
+    return false
+}
+
+Fill :: (frame: Session, node: s32, bounds: Rectangle, clip: Rectangle, color: Color) {
+    clipped := RectangleIntersection(bounds, clip)
+    if clipped.width > 0.0 && clipped.height > 0.0 {
+        Paint.PaintRoundedFill(frame, node, clipped, 0.0, 0, color)
+    }
+}
+
+DrawRow :: (frame: Session, node: s32, grid: Grid, words: []s32, row: s32,
+    selected: *Selection.TerminalPaneSelection, visible_row: s32,
+    background: Color, foreground: Color, theme: Colors.TerminalPaneColors, blink: bool) {
+    y := cast(s32)grid.bounds.y + row * grid.height
+    for col: 0..words.count / Screen.CellWords - 1 {
+        cell := Screen.ScreenRowCell(words, cast(s32)col)
+        if (cell.style & Style.WideContinuation) != 0 { continue }
+        fg := Colors.ResolveTerminalPaneColor(null, cell.foreground, foreground)
+        bg := Colors.ResolveTerminalPaneColor(null, cell.background, background)
+        if cell.hyperlink > 0 { fg = theme.link }
+        if (cell.style & Style.Inverse) != 0 { swap := fg; fg = bg; bg = swap }
+        x := cast(s32)grid.bounds.x + cast(s32)col * grid.width
+        bounds := Rectangle.{cast(float32)x, cast(float32)y, cast(float32)grid.width, cast(float32)grid.height}
+        marked := Selection.TerminalPaneSelectionContains(selected, visible_row, cast(s32)col) != 0
+        if marked {
+            fg = theme.selection_text; bg = theme.selection
+        }
+        if marked || cell.background >= 0 || (cell.style & Style.Inverse) != 0 {
+            Fill(frame, node, bounds, grid.bounds, bg)
+        }
+        if (cell.style & Style.Conceal) != 0 || ((cell.style & Style.Blink) != 0 && !blink) { continue }
+        Render.DrawTerminalPaneGlyphCell(frame, node, cell.codepoint, cell.combining, x, y, font_size, fg, grid.bounds)
+        if (cell.style & Style.Bold) != 0 {
+            Render.DrawTerminalPaneGlyphCell(frame, node, cell.codepoint, cell.combining, x + 1, y, font_size, fg, grid.bounds)
+        }
+        decoration := Colors.ResolveTerminalPaneColor(null, cell.underline, fg)
+        if (cell.style & Style.Underline) != 0 || cell.hyperlink > 0 {
+            Fill(frame, node, .{bounds.x, bounds.y + bounds.height - 3.0, bounds.width, 1.0}, grid.bounds, decoration)
+        }
+        if (cell.style & Style.Overline) != 0 {
+            Fill(frame, node, .{bounds.x, bounds.y + 1.0, bounds.width, 1.0}, grid.bounds, decoration)
+        }
+        if (cell.style & Style.Strike) != 0 {
+            Fill(frame, node, .{bounds.x, bounds.y + bounds.height / 2.0, bounds.width, 1.0}, grid.bounds, fg)
+        }
+    }
+}
+
+HandleSelection :: (frame: Session, tab: *Tab, grid: Grid, first: s32, key: s32, modifiers: s32) -> bool {
+    pointer := Input.PointerSample(frame)
+    row := first + Clamp(cast(s32)(pointer.y - grid.bounds.y) / grid.height, 0, grid.rows - 1)
+    col := Clamp(cast(s32)(pointer.x - grid.bounds.x) / grid.width, 0, grid.cols - 1)
+    selected := *tab.selection
+    if pointer.pressed && PointInBounds(pointer.x, pointer.y, grid.bounds) {
+        Selection.TerminalPaneSelectionBeginChar(selected, row, col)
+    }
+    if selected.dragging != 0 && (pointer.down || pointer.released) {
+        reversed := row < selected.anchor_row || (row == selected.anchor_row && col < selected.anchor_start_col)
+        selected.start_col = ifx reversed then selected.anchor_end_col else selected.anchor_start_col
+        selected.end_row = row
+        selected.end_col = ifx reversed then col else col + 1
+    }
+    if !pointer.down { selected.dragging = 0 }
+    if (modifiers & (KeyModifierControl | KeyModifierShift)) != (KeyModifierControl | KeyModifierShift) { return false }
+    if key == #char "V" { unused Screen.ScreenPaste(tab.handle); tab.scroll = 0; return true }
+    if key != #char "C" { return false }
+    if selected.active != 0 {
+        reversed := selected.start_row > selected.end_row ||
+            (selected.start_row == selected.end_row && selected.start_col > selected.end_col)
+        if reversed {
+            unused Screen.ScreenCopy(tab.handle, selected.end_row, selected.end_col, selected.start_row, selected.start_col)
+        } else {
+            unused Screen.ScreenCopy(tab.handle, selected.start_row, selected.start_col, selected.end_row, selected.end_col)
+        }
+    }
+    return true
+}
+
+#program_export
+Frame :: (frame: Session, viewport: Rectangle) -> s32 {
+    grid := Layout(viewport)
+    if !started { NewTab(grid); started = true }
+    key := KeyboardTake(frame)
+    mods := KeyboardModifiers(frame)
+    shortcut := HandleShortcuts(key, mods, grid)
+    DrawTabs(frame, viewport, grid)
+    theme := Colors.GetTerminalPaneThemeColors(true)
+    surface: Box.Props
+    surface.key = 1
+    surface.bounds = grid.bounds
+    surface.fill = theme.background
+    node := Box.Draw(frame, surface)
+    if count == 0 {
+        Paint.PaintClippedLabel(frame, node, "Open a shell with + or Ctrl+Shift+T", cast(s32)grid.bounds.x,
+            cast(s32)grid.bounds.y, font_size, theme.text, grid.bounds)
+        return 0
+    }
+
+    for index: 0..count - 1 { unused Screen.ScreenPoll(tabs[index].handle) }
+    tab := *tabs[active]
+    state := Screen.ScreenRead(tab.handle)
+    if state.cols != grid.cols || state.rows != grid.rows {
+        if Screen.ScreenResize(tab.handle, grid.cols, grid.rows) { state = Screen.ScreenRead(tab.handle) }
+        Selection.TerminalPaneSelectionClear(*tab.selection)
+    }
+    max_scroll := Clamp(state.visible_lines - grid.rows, 0, state.visible_lines)
+    tab.scroll += cast(s32)(PointerWheelTake(frame, grid.bounds) * 3.0)
+    if (mods & KeyModifierShift) != 0 && (key == KeyPageUp || key == KeyPageDown) {
+        tab.scroll += ifx key == KeyPageUp then grid.rows else -grid.rows
+        shortcut = true
+    }
+    tab.scroll = Clamp(tab.scroll, 0, max_scroll)
+    first := max_scroll - tab.scroll
+    shortcut = HandleSelection(frame, tab, grid, first, key, mods) || shortcut
+    codepoints: [32]u32
+    used: s32
+    scalar := TypedCodepointTake(frame)
+    while scalar != 0 {
+        if used < codepoints.count { codepoints[used] = cast(u32)scalar; used += 1 }
+        scalar = TypedCodepointTake(frame)
+    }
+    if !shortcut && (key != 0 || used > 0) && Screen.ScreenInput(tab.handle, key, Keyboard.TerminalModifiers(mods), codepoints[:used]) {
+        tab.scroll = 0
+        Selection.TerminalPaneSelectionClear(*tab.selection)
+    }
+    bg := Colors.ResolveTerminalPaneColor(null, state.background, theme.background)
+    fg := Colors.ResolveTerminalPaneColor(null, state.foreground, theme.text)
+    Fill(frame, node, grid.bounds, grid.bounds, bg)
+    if state.cols <= 0 || state.cols > MaxCols { return 0 }
+    words: [MaxCols * Screen.CellWords]s32
+    row_words := words[:state.cols * Screen.CellWords]
+    first = max_scroll - tab.scroll
+    blink := Clock.Milliseconds() % 1000 < 550
+    for row: 0..grid.rows - 1 {
+        if first + row >= state.visible_lines || Screen.ScreenReadRow(tab.handle, first + row, row_words) != state.cols { break }
+        DrawRow(frame, node, grid, row_words, row, *tab.selection, first + row, bg, fg, theme, blink)
+    }
+    if state.cursor_visible && state.running && tab.scroll == 0 && blink {
+        x := grid.bounds.x + cast(float32)(state.cursor_col * grid.width)
+        y := grid.bounds.y + cast(float32)(state.cursor_row * grid.height)
+        if state.cursor_style == 2 { Fill(frame, node, .{x, y + cast(float32)grid.height - 2.0, cast(float32)grid.width, 2.0}, grid.bounds, theme.cursor) }
+        else { Fill(frame, node, .{x, y, 2.0, cast(float32)grid.height}, grid.bounds, theme.cursor) }
+    }
+    if !state.running {
+        Paint.PaintClippedLabel(frame, node, "Shell exited. Open another tab to start a new shell.", cast(s32)grid.bounds.x,
+            cast(s32)(grid.bounds.y + grid.bounds.height) - grid.height, font_size, theme.text, grid.bounds)
+    }
+    return 0
+}

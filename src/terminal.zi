@@ -19,6 +19,7 @@ Clipboard :: #import "terminal_clipboard";
 Text :: #import "std/byte_text_linux";
 
 Transport :: #import "terminal_pty_linux";
+CellStyle :: #import "terminal_cell_style";
 
 #scope_export
 MAX_COLS :: 240;
@@ -34,16 +35,16 @@ MAX_SIXEL_IMAGE_PIXELS :: 4194304;
 MAX_SIXEL_TOTAL_PIXELS :: 8388608;
 COLOR_DEFAULT :: -1;
 COLOR_TRUE_RGB :: 0x01000000;
-STYLE_BOLD :: 1;
-STYLE_ITALIC :: 2;
-STYLE_UNDERLINE :: 4;
-STYLE_INVERSE :: 8;
-STYLE_STRIKE :: 16;
-STYLE_WIDE_CONT :: 32;
-STYLE_FAINT :: 64;
-STYLE_CONCEAL :: 128;
-STYLE_BLINK :: 256;
-STYLE_OVERLINE :: 512;
+STYLE_BOLD :: CellStyle.Bold;
+STYLE_ITALIC :: CellStyle.Italic;
+STYLE_UNDERLINE :: CellStyle.Underline;
+STYLE_INVERSE :: CellStyle.Inverse;
+STYLE_STRIKE :: CellStyle.Strike;
+STYLE_WIDE_CONT :: CellStyle.WideContinuation;
+STYLE_FAINT :: CellStyle.Faint;
+STYLE_CONCEAL :: CellStyle.Conceal;
+STYLE_BLINK :: CellStyle.Blink;
+STYLE_OVERLINE :: CellStyle.Overline;
 MOD_SHIFT :: 1;
 MOD_ALT :: 2;
 MOD_CTRL :: 4;
