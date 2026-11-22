@@ -1,4 +1,6 @@
 """Actual SDL pointer/modifier routing and OS opener on verified private Xvfb."""
+from csv import DictReader
+from io import StringIO
 import os
 from pathlib import Path
 import shlex
@@ -18,6 +20,29 @@ def wait(predicate, message):
             return value
         time.sleep(.05)
     raise AssertionError(message)
+
+
+def menu_label_center(window, label, image, env):
+    # Look up the row in the private Xvfb window. Its position depends on
+    # the host's display scale and where the panel fits inside the window.
+    enlargement = 3
+    subprocess.run(['import', '-window', window, '-resize', f'{enlargement * 100}%', str(image)],
+                   env=env, check=True, timeout=5, capture_output=True)
+    output = subprocess.run(['tesseract', str(image), 'stdout', '--psm', '11', 'tsv'],
+                            env=dict(env, OMP_THREAD_LIMIT='1'), check=True, timeout=8,
+                            text=True, capture_output=True).stdout
+    lines = {}
+    for word in DictReader(StringIO(output), delimiter='\t'):
+        if word['level'] != '5' or not word.get('text', '').strip():
+            continue
+        line = (word['block_num'], word['par_num'], word['line_num'])
+        lines.setdefault(line, []).append(word)
+    for words in lines.values():
+        if ' '.join(word['text'].lower() for word in words) == label:
+            first = words[0]
+            return ((int(first['left']) + int(first['width']) // 2) // enlargement,
+                    (int(first['top']) + int(first['height']) // 2) // enlargement)
+    return None
 
 
 def main():
@@ -92,22 +117,27 @@ def main():
                 # Shift bypasses mouse reporting and opens the menu, as in
                 # xfce4-terminal. The unfocused click above left focus elsewhere,
                 # and a private display has no window manager to restore it.
-                def menu():
+                def choose_context_link(label):
                     xdo('windowfocus', '--sync', window)
                     xdo('mousemove', '--window', window, int(cell * 2.5), int(line * 2.5))
                     xdo('keydown', 'Shift_L')
-                    xdo('mousedown', '3'); time.sleep(.1); xdo('mouseup', '3')
-                    xdo('keyup', 'Shift_L'); time.sleep(.2)
-                menu()
-                xdo('mousemove', '--window', window, int(cell * 2.5) + 60, 43)
-                xdo('mousedown', '1'); time.sleep(.12); xdo('mouseup', '1')
+                    try:
+                        xdo('mousedown', '3'); time.sleep(.1); xdo('mouseup', '3')
+                        # Keep Shift down until the release has reached a frame.
+                        x, y = wait(lambda: menu_label_center(window, label, root / 'menu.png', env),
+                                    f'Terminal context menu renders {label!r}')
+                    finally:
+                        xdo('keyup', 'Shift_L')
+                    xdo('mousemove', '--window', window, x, y)
+                    time.sleep(.1)
+                    xdo('mousedown', '1'); time.sleep(.12); xdo('mouseup', '1')
+
+                choose_context_link('copy link address')
                 wait(lambda: subprocess.run(['xclip', '-selection', 'clipboard', '-o'], env=env,
                                              capture_output=True).stdout == wrapped.encode(),
                      'Context-menu Copy Link preserves the exact wrapped OAuth URL')
                 opened.write_text('sentinel')
-                menu()
-                xdo('mousemove', '--window', window, int(cell * 2.5) + 60, 17)
-                xdo('mousedown', '1'); time.sleep(.12); xdo('mouseup', '1')
+                choose_context_link('open link')
                 wait(lambda: opened.read_text() == wrapped,
                      'Context-menu Open Link preserves the exact wrapped OAuth URL')
                 time.sleep(.2)
