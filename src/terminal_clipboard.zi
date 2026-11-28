@@ -208,8 +208,10 @@ SyncClipboardBufferFromHost :: (buffer: *ClipboardBuffer) -> s32 {
 #program_export
 FlushClipboardBufferToHost :: (buffer: *ClipboardBuffer) -> s32 {
     if buffer == null { return 0 }
-    pending := State.ClipboardPendingWrite(Snapshot(buffer))
-    if !pending.available || !System.SystemClipboardSet(pending.text) { return 0 }
+    {
+        pending := State.ClipboardPendingWrite(Snapshot(buffer))
+        if !pending.available || !System.SystemClipboardSet(pending.text) { return 0 }
+    }
     buffer.pending_write = false
     return 1
 }
