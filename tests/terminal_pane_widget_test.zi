@@ -55,6 +55,13 @@ TestGrid :: (session: Sessions.Session) -> bool {
         print("Terminal glyph grid count %\n", Paint.PendingPaintCount(session))
         return false
     }
+    grid.cells = null
+    Render.DrawTerminalPaneGlyphGrid(session, -1, grid)
+    grid.cells = *cells[0]; grid.rows = 0
+    Render.DrawTerminalPaneGlyphGrid(session, -1, grid)
+    grid.rows = 2; grid.cell_width = 0
+    Render.DrawTerminalPaneGlyphGrid(session, -1, grid)
+    {
     first := Paint.PendingPaintAt(session, 0)
     last := Paint.PendingPaintAt(session, 1)
     if first.value != "Á" || first.x != 10 || first.y != 20 ||
@@ -66,12 +73,7 @@ TestGrid :: (session: Sessions.Session) -> bool {
             last.owns_text, last.text_block, last.text_start, last.text_count)
         return false
     }
-    grid.cells = null
-    Render.DrawTerminalPaneGlyphGrid(session, -1, grid)
-    grid.cells = *cells[0]; grid.rows = 0
-    Render.DrawTerminalPaneGlyphGrid(session, -1, grid)
-    grid.rows = 2; grid.cell_width = 0
-    Render.DrawTerminalPaneGlyphGrid(session, -1, grid)
+    }
     ok := Paint.PendingPaintCount(session) == 2 && Finish(session) && Host.texts == 2
     if !ok { print("Terminal glyph grid flush %,%,%\n", Host.texts, Host.failed,
         Paint.PendingPaintCount(session)) }
@@ -330,16 +332,26 @@ TestPreciseScroll :: (session: Sessions.Session) -> bool {
         command:=Paint.PendingPaintAt(session,i)
         if command.value=="P" { found=command.y==cast(s32)measured.content.y+(measured.rows-1)*measured.line_height }
     }
-    cursor:=Paint.PendingPaintAt(session,Paint.PendingPaintCount(session)-1)
-    if !found || cursor.bounds.y!=measured.content.y+cast(float32)((measured.rows-1)*measured.line_height) || !Finish(session) { print("Bottom alignment: found %, cursor %, rows %, main %, line %\n",found,cursor.bounds.y,measured.rows,view.main_count,measured.line_height); return false }
+    bottom_aligned := true
+    cursor_y: float32
+    {
+        cursor:=Paint.PendingPaintAt(session,Paint.PendingPaintCount(session)-1)
+        bottom_aligned = found && cursor.bounds.y==measured.content.y+cast(float32)((measured.rows-1)*measured.line_height)
+        cursor_y = cursor.bounds.y
+    }
+    if !bottom_aligned || !Finish(session) { print("Bottom alignment: found %, cursor %, rows %, main %, line %\n",found,cursor_y,measured.rows,view.main_count,measured.line_height); return false }
     pane.bounds.height=68.0; pane.align_bottom=false; pane.show_cursor=false
     Feed(*terminal,"\r\n4\r\n5\r\n6\r\n7")
     measured=Pane.MeasureTerminalPane(pane.bounds,14,2)
     if !Engine.terminal_viewport_build_complete(*view,*terminal,measured.cols,measured.rows) { return false }
     pane.scroll_offset=1
     Begin(session,pane.bounds); unused Pane.DrawTerminalPane(session,pane)
-    original:=Paint.PendingPaintAt(session,2)
-    original_code:=original.value[0]; original_y:=original.y
+    original_code: u8
+    original_y: s32
+    {
+        original:=Paint.PendingPaintAt(session,2)
+        original_code=original.value[0]; original_y=original.y
+    }
     if !Finish(session) { return false }
     pane.scroll_fraction=0.25
     Begin(session,pane.bounds); unused Pane.DrawTerminalPane(session,pane)

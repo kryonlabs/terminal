@@ -37,6 +37,14 @@ TerminalPaneScrollIndicator :: struct {
     colors: TerminalPaneColors
 }
 
+// TSX call arguments. An omitted scale is normalized to the native scale of 1.
+TerminalPaneScrollIndicatorProps :: struct {
+    session: Sessions.Session
+    node: s32
+    props: TerminalPaneScrollIndicator
+    scale: float32
+}
+
 TerminalPane :: struct {
     key: u64
     bounds: Rectangle
@@ -69,6 +77,8 @@ TerminalPane :: struct {
     // mutation; the pane updates its geometry when the display changes.
     // The source still supplies input modes, colors and PTY ownership.
     viewport: *Engine.TerminalViewport
+    // Reserve the retained pane when a host owns its grid raster and input.
+    host_paints: bool
 }
 
 TerminalPaneResult :: struct {
@@ -315,7 +325,10 @@ DrawTerminalPane :: (session: Sessions.Session, pane: TerminalPane) -> TerminalP
     result: TerminalPaneResult
     result.node = -1
     if !Sessions.SessionValid(session) || !Tree.TreeIsBuilding(session) { return result }
-    measured := MeasureTerminalPane(pane.bounds, pane.font_size, pane.padding, pane.scale, pane.cell_width)
+    measured: TerminalPaneMetrics
+    if !pane.host_paints {
+        measured = MeasureTerminalPane(pane.bounds, pane.font_size, pane.padding, pane.scale, pane.cell_width)
+    }
     result.cols = measured.cols
     result.rows = measured.rows
     result.focused = pane.focused
@@ -324,6 +337,7 @@ DrawTerminalPane :: (session: Sessions.Session, pane: TerminalPane) -> TerminalP
     result.node = Tree.TreeSubmitCurrent(session, pane.key, kind, pane.bounds)
     if result.node < 0 { return result }
     Tree.TreeSetInteractive(session, result.node, false, false, 0)
+    if pane.host_paints { return result }
     colors := ResolveTerminalPaneThemeColors(pane.colors)
     Paint.PaintRoundedFill(session, result.node, pane.bounds, 0.0, 0, colors.background)
     Paint.PaintRoundedOutline(session, result.node, pane.bounds, 0.0, 0, 1.0, colors.border)

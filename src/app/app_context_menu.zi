@@ -6,16 +6,12 @@ Clipboard :: #import "app_clipboard";
 Commands :: #import "app_commands";
 Menu :: #import "app_menu";
 Engine :: #import "terminal";
-Frames :: #import "kryon/session";
 OpenUri :: #import "kryon/open_uri";
 Dialog :: #import "kryon/FileDialogLinux";
 File :: #import "std/file_linux";
 Text :: #import "std/byte_text_linux";
 CString :: #import "std/c_string";
 #import "kryon/geometry"
-#import "kryon/tree_input"
-#import "kryon/key_input"
-#import "kryon/input_protocol"
 MenuWidget :: #import "kryon/context_menu";
 libc :: #system_library "c";
 Fork :: () -> s32 #foreign libc "fork";
@@ -120,6 +116,7 @@ Save :: (session: *Session.Session) -> bool {
     return complete
 }
 
+#scope_export
 Activate :: (app: *State.State, session: *Session.Session, id: s32, persist: bool) {
     link := CurrentLink(app)
     if id == OpenContextLink { unused OpenUri.OpenUri(link) }
@@ -142,6 +139,8 @@ Activate :: (app: *State.State, session: *Session.Session, id: s32, persist: boo
 }
 
 #scope_export
+MenuItems :: struct { values: [57]MenuWidget.ContextMenuItem }
+
 BuildItems :: (app: *State.State, active: *Session.Session,
     items: []MenuWidget.ContextMenuItem) -> s32 {
     if app == null || active == null || items.count < 57 { return 0 }
@@ -183,21 +182,4 @@ BuildItems :: (app: *State.State, active: *Session.Session,
     Add(items[:], *at, cast(s32)Commands.Command.FontDecrease, "Zoom Out", false, ZoomMenu, "Ctrl+-")
     Add(items[:], *at, cast(s32)Commands.Command.FontReset, "Normal Size", false, ZoomMenu, "Ctrl+0")
     return at
-}
-
-Draw :: (frame: Frames.Session, app: *State.State, persist: bool = true) {
-    if app == null || !app.context_menu_open { return }
-    active := Sessions.Active(app)
-    if active == null { app.context_menu_open = false; return }
-    items: [57]MenuWidget.ContextMenuItem
-    count := BuildItems(app, active, items[:])
-    if count <= 0 { app.context_menu_open = false; return }
-    props: MenuWidget.Props
-    props.key = cast(u64)1300; props.open = app.context_menu_open
-    props.x = cast(float32)app.context_menu_x; props.y = cast(float32)app.context_menu_y
-    props.escape = KeyboardTake(frame) == KeyEscape; props.scale = app.scale
-    ignored: [128]u8; TypedTextTake(frame, ignored[:])
-    result := MenuWidget.Draw(frame, props, items[0:count])
-    app.context_menu_open = result.open
-    if result.activated_id > 0 { Activate(app, active, result.activated_id, persist) }
 }

@@ -17,6 +17,7 @@ Text :: #import "std/byte_text_linux";
 Host :: #import "terminal_clipboard_host";
 PaintHost :: #import "terminal_pane_widget_host";
 Commands :: #import "app_commands";
+Prompts :: #import "app_terminal_prompts";
 Search :: #import "app_search";
 Dialog :: #import "app_dialog";
 Keys :: #import "terminal_pane_keys";
@@ -28,6 +29,7 @@ Fields :: #import "kryon/text_field";
 Context :: #import "app_context_menu";
 MenuWidget :: #import "kryon/context_menu";
 Menu :: #import "app_menu";
+ScreenMenu :: #import "app_terminal_menu";
 Widgets :: #import "kryon/menu";
 Tree :: #import "kryon/tree";
 File :: #import "std/file_linux";
@@ -329,7 +331,7 @@ CheckCommandsAndSearch :: () -> bool {
 DrawSearch :: (session: UISessions.Session, app: *State.State) -> bool {
     PaintHost.Reset()
     if cast(s32)Frame.BeginFrame(session, cast(u64)1, Rectangle.{0.0, 0.0, 800.0, 600.0}) != 0 { return false }
-    Search.Draw(session, app)
+    Prompts.DrawSearch(session, app)
     return cast(s32)Frame.EndFrame(session) == 0 && !PaintHost.failed && (!app.search_visible || PaintHost.texts > 0)
 }
 CheckSearchDialog :: () -> bool {
@@ -388,7 +390,9 @@ CheckPromptStorage :: () -> bool {
     Session.CopyText(output[:], "abcd")
     edit: Fields.Edit
     edit.changed = true; edit.start = 1; edit.end = 2
-    edit.replacement = Value(output[:])[0:3]
+    copied: [4]u8
+    Session.CopyText(copied[:], Value(output[:])[0:3])
+    edit.replacement = Value(copied[:])
     if !Dialog.ApplyEdit(output[:], edit) || Value(output[:]) != "aabccd" { return Failure("Borrowed prompt edit") }
     edit.start = 9
     if Dialog.ApplyEdit(output[:], edit) || Value(output[:]) != "aabccd" { return Failure("Invalid prompt range") }
@@ -402,7 +406,7 @@ CheckPromptStorage :: () -> bool {
 DrawContext :: (frame: UISessions.Session, app: *State.State) -> bool {
     PaintHost.Reset()
     if cast(s32)Frame.BeginFrame(frame, cast(u64)1, Rectangle.{0.0, 0.0, 800.0, 600.0}) != 0 { return false }
-    Context.Draw(frame, app, false)
+    Prompts.DrawContextMenu(frame, app, false)
     return cast(s32)Frame.EndFrame(frame) == 0 && !PaintHost.failed
 }
 Click :: (frame: UISessions.Session, x: float32, y: float32) {
@@ -494,7 +498,7 @@ CheckContextMenu :: () -> bool {
 DrawMenu :: (frame: UISessions.Session, app: *State.State, fresh: bool = true) -> bool {
     PaintHost.Reset()
     if cast(s32)Frame.BeginFrame(frame, cast(u64)1, Rectangle.{0.0, 0.0, 800.0, 600.0}) != 0 { return false }
-    Menu.Draw(frame, app, Rectangle.{0.0, 0.0, 800.0, 34.0}, false, fresh)
+    ScreenMenu.DrawMenu(frame, app, Rectangle.{0.0, 0.0, 800.0, 34.0}, false, fresh)
     return cast(s32)Frame.EndFrame(frame) == 0 && !PaintHost.failed
 }
 MenuRow :: (app: *State.State, depth: s32, index: s32) -> u64 {

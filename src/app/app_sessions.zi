@@ -96,6 +96,7 @@ Active :: (app: *State.State) -> *Session.Session {
     if app == null || app.active < 0 || app.active >= app.session_count { return null }
     return *app.sessions[app.active]
 }
+HasActive :: (app: *State.State) -> bool { return Active(app) != null }
 SetActive :: (app: *State.State, index: s32) {
     if app == null || index < 0 || index >= app.session_count { return }
     old := app.active

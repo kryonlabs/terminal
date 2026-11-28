@@ -1,4 +1,4 @@
-// Both OS entrypoints run the canonical Ziran Terminal host and frame.
+// Desktop window, input, and process lifecycle for the TSX application.
 #scope_module
 Host :: #import "app_host";
 Clipboard :: #import "app_clipboard";
@@ -121,6 +121,7 @@ Run :: (arguments: []string) -> s32 {
     }
     return 0
 }
+#scope_export
 Main :: (argc: s32, argv: **s8) -> s32 {
     if argc <= 0 || argv == null { return Error("Terminal: missing process arguments", 2) }
     data := cast(*string)Allocate(cast(usize)argc, cast(usize)size_of(string))
@@ -132,6 +133,3 @@ Main :: (argc: s32, argv: **s8) -> s32 {
     view.data = data; view.count = cast(s64)argc
     return Run(arguments)
 }
-#scope_export
-#program_export
-main :: (argc: s32, argv: **s8) -> s32 { return Main(argc, argv) }

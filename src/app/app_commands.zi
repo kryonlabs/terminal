@@ -103,6 +103,10 @@ Execute :: (app: *State.State, command: Command, persist: bool = true) -> bool {
     return true
 }
 
+ExecuteMenuItem :: (app: *State.State, id: s32, persist: bool) {
+    unused Execute(app, cast(Command)id, persist)
+}
+
 HandleShortcut :: (app: *State.State, key: s32, modifiers: s32, persist: bool = true, fresh: bool = true) -> bool {
     if Sessions.Active(app) == null { return false }
     if key >= #char "a" && key <= #char "z" { key -= 32 }

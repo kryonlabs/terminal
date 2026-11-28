@@ -1,3 +1,4 @@
+Screen :: #import "app_terminal_screen";
 View :: #import "app_terminal_view";
 State :: #import "app_state";
 Records :: #import "app_session";
@@ -39,7 +40,7 @@ Begin :: (frame: Frames.Session, app: *State.State, bounds: Rectangle,
     now: float64 = 0.0, middle: bool = false, x: float32 = 0.0, y: float32 = 0.0) -> View.ViewResult {
     Host.Reset()
     Frame.BeginFrame(frame, cast(u64)1, bounds)
-    return View.Draw(frame, app, bounds, .{now, true, middle, x, y}, false)
+    return Screen.Draw(frame, app, bounds, .{now, true, middle, x, y}, false)
 }
 Finish :: (frame: Frames.Session) -> bool { return cast(s32)Frame.EndFrame(frame) == 0 }
 Same :: (first: Color, second: Color) -> bool {
@@ -150,17 +151,23 @@ CheckGraphicsAndCursor :: () -> bool {
     if Engine.terminal_sixel_count(terminal) != 1 { return Failure("Sixel fixture") }
     Begin(frame, app, bounds)
     red: s32
+    clipped: bool
     paint_count := Paint.PendingPaintCount(frame)
     for index: 0..paint_count - 1 {
-        command := Paint.PendingPaintAt(frame, index)
-        if command.kind == 2 && Same(command.color, .{255, 0, 0, 255}) {
-            red += 1
-            if command.bounds.x < 10.0 || command.bounds.x + command.bounds.width > 74.0 ||
-            command.bounds.y < 20.0 || command.bounds.y + command.bounds.height > 84.0 {
-                return Failure("Sixel clip")
+        {
+            command := Paint.PendingPaintAt(frame, index)
+            is_red := command.kind == 2 && Same(command.color, .{255, 0, 0, 255})
+            clip := command.bounds
+            if is_red {
+                red += 1
+                if clip.x < 10.0 || clip.x + clip.width > 74.0 ||
+                clip.y < 20.0 || clip.y + clip.height > 84.0 {
+                    clipped = true
+                }
             }
         }
     }
+    if clipped { return Failure("Sixel clip") }
     if red != 6 || !Finish(frame) { return Failure("Sixel pixel runs") }
     terminal.alternate_screen = 1
     Begin(frame, app, bounds)
@@ -338,8 +345,16 @@ CheckLargeGrid :: () -> bool {
         }
     }
     Begin(frame, app, bounds)
-    last := Paint.PendingPaintAt(frame, Paint.PendingPaintCount(frame) - 1)
-    if last.value != "F́" || last.x != 1912 || last.y != 1904 || Paint.PaintOverflow(frame) || !Finish(frame) ||
+    last_ok: bool
+    last_x: s32
+    last_y: s32
+    {
+        last := Paint.PendingPaintAt(frame, Paint.PendingPaintCount(frame) - 1)
+        last_ok = last.value == "F́"
+        last_x = last.x
+        last_y = last.y
+    }
+    if !last_ok || last_x != 1912 || last_y != 1904 || Paint.PaintOverflow(frame) || !Finish(frame) ||
     Host.texts != 28800 || TextView(Host.last_text[0:Host.last_length]) != "F́" { return Failure("large grid glyph ownership") }
     return true
 }

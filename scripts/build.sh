@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the maintained Ziran application; dependency source stays in its package.
+# Build the Terminal application from native TSX or saved IR.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
@@ -7,7 +7,7 @@ unset DISPLAY WAYLAND_DISPLAY XAUTHORITY
 
 target=${1:-c}
 output=${2:-build/linux-$(uname -m)}
-input=${3:-src/app/app_main.zi}
+input=${3:-src/app/app_main.tsx}
 case "$target" in c) ;; *) echo "Unknown Terminal target: $target" >&2; exit 2 ;; esac
 mkdir -p "$output"
 output=$(CDPATH= cd -- "$output" && pwd)
@@ -16,7 +16,7 @@ ziran=${ZIRAN:-"$root/scripts/ziran.sh"}
 lock_flags=
 if test ! -f ziran.local.toml; then lock_flags=--locked; fi
 generated=$output/generated
-"$ziran" build --project $lock_flags --target="$target" --no-main --prune-stale \
+"$ziran" build --project $lock_flags --target="$target" --entry app_main:main --emit-main --prune-stale \
     --root src -o "$generated" "$input"
 
 mkdir -p "$output/bin"

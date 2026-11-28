@@ -12,9 +12,7 @@ lock_flag=
 if [ ! -f ziran.local.toml ]; then lock_flag=--locked; fi
 toolchain=$("$ziran" pkg path ziran $lock_flag)
 kryon=$("$ziran" pkg path kryon $lock_flag)
-entry=$kryon/src/backend/zx_run.zi
-frame=$kryon/src/backend/frame_entry.zi
-guest=src/app/app_zx_frame.zi
+guest=src/app/app_zx_frame.tsx
 opus=$kryon/build/opus/libopus/libopus.a
 generated=$output/generated/terminal-zx-player
 scratch=$(mktemp -d "$output/terminal-zx.XXXXXX")
@@ -24,19 +22,8 @@ if [ ! -r "$opus" ]; then
     make -j1 -C "$kryon" ZIRAN_DIR="$toolchain" CODEC_JOBS=1 "$opus"
 fi
 
-# Ask the compiler for Kryon's resolved module identity. Locked dependencies
-# and local overrides can resolve to different package IDs.
-mkdir "$scratch/ir"
-"$ziran" ir --project $lock_flag --root src --define KRYON_ZX -o "$scratch/ir" "$entry" "$frame"
-set -- "$scratch"/ir/*_zx_run.zir
-if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
-    echo 'Cannot identify the resolved Kryon ZX frame host' >&2
-    exit 1
-fi
-module=$(basename "$1" _zx_run.zir)
 "$ziran" bundle --project $lock_flag --root src --define KRYON_ZX \
-    --bind "${module}_frame_entry:ProjectFrame=app_zx_frame:Frame" \
-    --entry "${module}_zx_run:main" -o "$scratch/Terminal.zx" "$entry" "$guest" "$frame"
+    --entry app_zx_frame:main -o "$scratch/Terminal.zx" "$guest"
 
 mkdir -p "$generated"
 "$ziran" build --project $lock_flag --root src --target=c --prune-stale \

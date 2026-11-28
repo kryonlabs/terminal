@@ -21,7 +21,7 @@ README.md documents usage, install and the launch options.
 
 ```sh
 scripts/ziran.sh ...       # dependency wrapper; builds the toolchain once
-make                       # build; generates native C from the .zi entrypoint
+make                       # build; generates native C from the TSX entrypoint
 make run
 make test                  # full suite, window tests on private Xvfb
 make pane-ziran-test       # focused Ziran suites without the application
@@ -32,8 +32,8 @@ make install               # PREFIX=~/.local by default
 
 ## Pins
 
-- Ziran toolchain: `5db3d3c39425d5dfe4bfe4a84e6f6e2e5a810ad0`
-- Kryon: `a66edf19807c221b6f6818e0a54d13c2ad855241`
+- Ziran toolchain: `f15211470c1f0e256be93112780233904da3226a`
+- Kryon: `6dd57498151ea2d0cb08db5f835aa2593aaef7e7`
 
 ## Rules
 

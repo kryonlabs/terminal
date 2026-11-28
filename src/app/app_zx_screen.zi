@@ -4,9 +4,6 @@ using Drawing :: #import "kryon/drawing_props";
 using Frames :: #import "kryon/session";
 using Input :: #import "kryon/tree_input";
 using Keys :: #import "kryon/input_protocol";
-Box :: #import "kryon/box";
-Button :: #import "kryon/button";
-TabBar :: #import "kryon/tab_bar";
 Paint :: #import "kryon/paint_queue";
 Clock :: #import "kryon/Clock";
 Fonts :: #import "kryon/font_metrics";
@@ -20,7 +17,6 @@ Style :: #import "terminal_cell_style";
 
 MaxCols :: 240;
 MaxRows :: 120;
-TabHeight :: 34.0;
 DefaultFont :: 14;
 
 Tab :: struct {
@@ -38,6 +34,8 @@ dragging: bool;
 drag_from: s32;
 font_size: s32 = DefaultFont;
 
+#scope_export
+TabHeight :: 34.0;
 Grid :: struct {
     bounds: Rectangle
     cols: s32
@@ -46,12 +44,14 @@ Grid :: struct {
     height: s32
 }
 
+#scope_module
 Clamp :: (value: s32, low: s32, high: s32) -> s32 {
     if value < low { return low }
     if value > high { return high }
     return value
 }
 
+#scope_export
 Layout :: (viewport: Rectangle) -> Grid {
     policy := Metrics.TerminalPaneMetricsPolicyFor(1.0)
     grid: Grid
@@ -97,41 +97,6 @@ MoveTab :: (from: s32, to: s32) {
     active = to
 }
 
-DrawTabs :: (frame: Session, viewport: Rectangle, grid: Grid) {
-    width := viewport.width - 42.0
-    labels: [8]string = .["Shell 1", "Shell 2", "Shell 3", "Shell 4", "Shell 5", "Shell 6", "Shell 7", "Shell 8"]
-    entries: [8]TabBar.Tab
-    for index: 0..count - 1 {
-        entries[index] = .{key=cast(u64)(100 + tabs[index].handle), label=labels[index], closeable=true}
-    }
-    if count > 0 && width > 0.0 {
-        props: TabBar.Props
-        props.key = 5
-        props.bounds = .{viewport.x, viewport.y, width, TabHeight}
-        props.selected_index = active
-        props.scale = 1.0
-        props.min_tab_width = 72
-        props.max_tab_width = 200
-        props.scroll_offset = tab_scroll
-        props.reorder_enabled = true
-        props.dragging = dragging
-        props.drag_from = drag_from
-        result := TabBar.Draw(frame, props, entries[:count])
-        tab_scroll = result.scroll_offset
-        dragging = result.dragging
-        drag_from = result.drag_from
-        if result.reordered_from >= 0 { MoveTab(result.reordered_from, result.reordered_to) }
-        if result.activated_index >= 0 && result.activated_index < count { active = result.activated_index }
-        if result.closed_index >= 0 { CloseTab(result.closed_index) }
-    }
-    add: Button.Props
-    add.key = 6
-    add.label = "+"
-    add.bounds = .{viewport.x + width + 4.0, viewport.y + 2.0, 36.0, TabHeight - 4.0}
-    add.disabled = count >= tabs.count
-    if Button.Draw(frame, add) != 0 { NewTab(grid) }
-}
-
 HandleShortcuts :: (key: s32, mods: s32, grid: Grid) -> bool {
     control := (mods & KeyModifierControl) != 0
     shift := (mods & KeyModifierShift) != 0
@@ -150,6 +115,7 @@ HandleShortcuts :: (key: s32, mods: s32, grid: Grid) -> bool {
     return false
 }
 
+#scope_module
 Fill :: (frame: Session, node: s32, bounds: Rectangle, clip: Rectangle, color: Color) {
     clipped := RectangleIntersection(bounds, clip)
     if clipped.width > 0.0 && clipped.height > 0.0 {
@@ -225,26 +191,35 @@ HandleSelection :: (frame: Session, tab: *Tab, grid: Grid, first: s32, key: s32,
     return true
 }
 
-#program_export
-Frame :: (frame: Session, viewport: Rectangle) -> s32 {
-    grid := Layout(viewport)
-    if !started { NewTab(grid); started = true }
-    key := KeyboardTake(frame)
-    mods := KeyboardModifiers(frame)
-    shortcut := HandleShortcuts(key, mods, grid)
-    DrawTabs(frame, viewport, grid)
-    theme := Colors.GetTerminalPaneThemeColors(true)
-    surface: Box.Props
-    surface.key = 1
-    surface.bounds = grid.bounds
-    surface.fill = theme.background
-    node := Box.Draw(frame, surface)
-    if count == 0 {
-        Paint.PaintClippedLabel(frame, node, "Open a shell with + or Ctrl+Shift+T", cast(s32)grid.bounds.x,
-            cast(s32)grid.bounds.y, font_size, theme.text, grid.bounds)
-        return 0
-    }
+#scope_export
+TabState :: struct {
+    count: s32
+    capacity: s32
+    selected: s32
+    scroll: s32
+    dragging: bool
+    drag_from: s32
+}
 
+StartOnce :: (grid: Grid) {
+    if !started { NewTab(grid); started = true }
+}
+ReadTabs :: () -> TabState {
+    return .{count, cast(s32)tabs.count, active, tab_scroll, dragging, drag_from}
+}
+TabKey :: (index: s32) -> u64 { return cast(u64)(100 + tabs[index].handle) }
+ChooseTab :: (index: s32) {
+    if index >= 0 && index < count { active = index }
+}
+SetTabDrag :: (scroll: s32, held: bool, from: s32) {
+    tab_scroll = scroll; dragging = held; drag_from = from
+}
+FontSize :: () -> s32 { return font_size }
+
+// Drive the active screen on the ZX host and paint its projected cells.
+PaintGrid :: (frame: Session, node: s32, grid: Grid, theme: Colors.TerminalPaneColors,
+    key: s32, mods: s32, shortcut: bool) -> s32 {
+    if count == 0 { return 0 }
     for index: 0..count - 1 { unused Screen.ScreenPoll(tabs[index].handle) }
     tab := *tabs[active]
     state := Screen.ScreenRead(tab.handle)

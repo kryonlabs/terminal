@@ -207,14 +207,15 @@ application or its Rill host.
 
 `app_commands.zi` owns command dispatch and physical-key shortcut policy,
 including tab navigation, font bounds, profile prompts and cursor choices.
-`app_search.zi` uses the canonical engine search controller and current Kryon
-sessions and text fields. Search retains wraparound and direction, Unicode
-editing, clipboard paste, capacity limits and focus. `app_dialog.zi` owns only
-the prompt's bounded storage and composition; Kryon owns text editing. The
-dialog presents labeled Cancel/Find actions, and its close icon dismisses it.
+`app_search.zi` uses the canonical engine search controller for wraparound and
+direction. `app_terminal_prompts.tsx` composes the search and settings dialogs
+with Kryon's modal, controlled text field and buttons. Kryon handles Unicode
+editing and focus, while `app_dialog.zi` owns the prompt's bounded storage and
+clipboard paste. The search dialog has Cancel and Find actions and a close icon.
 
-`app_context_menu.zi` composes current Kryon context-menu widgets and routes
-their activations through the same commands and clipboard controllers. Last-tab
+The TSX prompt module also composes the Kryon context menu. `app_context_menu.zi`
+supplies its available items and routes activations through the commands and
+clipboard controllers. Last-tab
 close, copy without a selection and unavailable primary paste remain disabled.
 Menus retain outside-click and Escape dismissal and consume their typed input
 so an overlay cannot leave text queued for the terminal.
@@ -249,8 +250,9 @@ input.
 
 ## Application menu bar
 
-`app_menu.zi` composes Kryon's current session-based `Menu`. The six original
-groups retain their commands, accelerators, separators, profile settings and
+`app_terminal_menu.tsx` composes Kryon's session-based `Menu`. `app_menu.zi`
+handles physical-key shortcuts. The six original groups retain their commands,
+accelerators, separators, profile settings and
 Cursor Style submenu. A single retained `MenuState` owns navigation; neither
 the application nor Kryon retains pointers to the frame's item arrays.
 Tall menus scroll so every setting remains accessible. Menu rendering,
@@ -272,11 +274,13 @@ application or Rill builds.
 
 ## Application graphical view
 
-`app_terminal_view.zi` composes the menu, tabs, terminal grid, images and
-dialogs through current Kryon sessions, widgets and queued paint. The legacy
-view implementation is removed. Glyph text and background image paths are
-owned by the frame, including the complete 240-by-120 grid. Terminal colors,
-selection, wide and combining cells, bold and faint styles, decorations,
+`app_terminal_screen.tsx` composes the tab bar, background image, terminal pane,
+scroll indicator, menu and prompts through Kryon's typed TSX components.
+`app_terminal_view.zi` supplies the terminal grid layout and queued paint.
+`app_zx_frame.tsx` composes the ZX frame and tab controls, and
+`app_zx_screen.zi` handles its terminal grid and host input. The frame owns
+glyph text for the complete 240-by-120 grid and background image paths.
+Terminal colors, selection, wide and combining cells, bold and faint styles, decorations,
 blinking, Sixel pixel runs, cursor styles, scroll indicators and bell overlays
 retain their application behavior. Glyphs and Sixel runs are clipped to the
 terminal viewport. Background images use asset-backed `ImageProps`.
@@ -383,8 +387,14 @@ No display or owner shell startup is needed. Native output is disposable under
 ## Completed modules
 
 - `src/app/app_terminal_view.zi`
+- `src/app/app_terminal_screen.tsx`
+- `src/app/app_terminal_menu.tsx`
+- `src/app/app_terminal_prompts.tsx`
 - `src/app/app_host.zi`
-- `src/app/app_main.zi`
+- `src/app/app_main.tsx`
+- `src/app/app_desktop_host.zi`
+- `src/app/app_zx_frame.tsx`
+- `src/app/app_zx_screen.zi`
 - `src/app/app_window.zi`
 
 - `src/terminal_pane/terminal_pane_text.zi`

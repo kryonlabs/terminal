@@ -12,7 +12,7 @@ Profile :: #import "app_profile";
 Palette :: #import "app_palette";
 Clipboard :: #import "app_clipboard";
 Drop :: #import "terminal_drop";
-View :: #import "app_terminal_view";
+Screen :: #import "app_terminal_screen";
 Input :: #import "app_input";
 Engine :: #import "terminal";
 Keys :: #import "terminal_pane_keys";
@@ -244,7 +244,7 @@ Draw :: (host: *Host, frame: Frames.Session, bounds: Rectangle,
         if key != 0 || Device.TypedCodepointPeek(frame) != 0 { State.ResetCursorBlink(app, device.now) }
     }
     pointer := Device.PointerSample(frame)
-    drawn := View.Draw(frame, app, bounds,
+    drawn := Screen.Draw(frame, app, bounds,
         .{device.now, device.key_fresh, device.middle.pressed, pointer.x, pointer.y}, host.persist)
     result.node = drawn.node; result.font_changed = drawn.font_changed
     key_buffer: [1]s32

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Export typed `TerminalPane` and `TerminalPaneScrollIndicator` TSX components
+  for drawing in an existing Kryon frame.
+- Compose the desktop and ZX application frames in native TSX, including the
+  desktop tab bar, menus, and settings and search dialogs.
+
 ## [0.1.1] - 2026-11-22
 
 - Publish Linux DEB and AppImage packages alongside `Terminal.zx` and its

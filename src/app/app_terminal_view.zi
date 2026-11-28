@@ -1,36 +1,21 @@
 #scope_module
 #import "kryon/geometry"
 #import "kryon/drawing_props"
-#import "kryon/tree_input"
-#import "kryon/key_input"
-#import "kryon/input_protocol"
-Image :: #import "kryon/image";
-TabBar :: #import "kryon/tab_bar";
-Modal :: #import "kryon/modal";
-Label :: #import "kryon/text";
 Frames :: #import "kryon/session";
 Paint :: #import "kryon/paint_queue";
-Geometry :: #import "kryon/geometry";
 Tree :: #import "kryon/tree";
-Kinds :: #import "kryon/widget_kind";
+Geometry :: #import "kryon/geometry";
 State :: #import "app_state";
-Chrome :: #import "app_chrome";
-Menu :: #import "app_menu";
 Tabs :: #import "app_sessions";
 Records :: #import "app_session";
 Profile :: #import "app_profile";
 Palette :: #import "app_palette";
-Context :: #import "app_context_menu";
-Search :: #import "app_search";
-Dialog :: #import "app_dialog";
 Engine :: #import "terminal";
 Pane :: #import "terminal_pane_widget";
 Render :: #import "terminal_pane_render";
 PaneText :: #import "terminal_pane_text";
 Selection :: #import "terminal_pane_selection";
 Colors :: #import "terminal_pane_profile_colors";
-Types :: #import "terminal_pane_profile_types";
-Text :: #import "std/text_buffer";
 
 #scope_export
 // The window's text preparation; absent where nothing is on screen.
@@ -43,11 +28,13 @@ Clamp :: (value: s32, low: s32, high: s32) -> s32 {
     if value > high { return high }
     return value
 }
+#scope_export
 Opaque :: (value: Color) -> Color { value.a = 255; return value }
 Opacity :: (value: Color, percent: s32) -> Color {
     value.a = cast(u8)(Clamp(percent, 0, 100) * 255 / 100)
     return value
 }
+#scope_module
 Fill :: (frame: Frames.Session, node: s32, bounds: Rectangle,
     color: Color, clip: Rectangle) {
     bounds = Geometry.RectangleIntersection(bounds, clip)
@@ -60,66 +47,6 @@ ColorFor :: (app: *State.State, terminal: *Engine.Terminal,
     return Colors.ResolveTerminalPaneColorWithOverrides(*app.palette.terminal_palette,
         *terminal.palette_overrides[0], value, fallback)
 }
-BackgroundImage :: (frame: Frames.Session, app: *State.State, viewport: Rectangle) {
-    path := Text.TextUntilNul(app.config.background_image[:])
-    if path == "" || viewport.width <= 0.0 || viewport.height <= 0.0 { return }
-    props: Image.Props
-    props.key = cast(u64)1401; props.asset_path = path
-    props.bounds = viewport; props.fit = Image.ImageFit.ImageFitCover
-    Image.Draw(frame, props)
-}
-
-DrawTabs :: (frame: Frames.Session, app: *State.State, bounds: Rectangle,
-    input: ViewInput) {
-    if !Chrome.TabBarVisible(app) { return }
-    tabs: [8]TabBar.Tab
-    for index: 0..app.session_count - 1 {
-        tabs[index].key = cast(u64)(1500 + index)
-        tabs[index].label = Records.Title(*app.sessions[index])
-        tabs[index].closeable = app.session_count > 1
-    }
-    props: TabBar.Props
-    props.key = cast(u64)1500; props.bounds = bounds; props.scale = app.scale
-    props.selected_index = app.active
-    props.min_tab_width = cast(s32)(72.0 * app.scale)
-    props.max_tab_width = cast(s32)(280.0 * app.scale)
-    props.scroll_offset = app.tab_scroll; props.focus_selected = true
-    props.reorder_enabled = true
-    props.dragging = app.tab_dragging; props.drag_from = app.tab_drag_from
-    props.last_clicked_index = app.tab_last_clicked_index
-    props.last_clicked_at = app.tab_last_clicked_at
-    props.last_click_valid = app.tab_last_click_valid
-    props.input.now = cast(float32)input.now
-    props.input.middle_click = input.middle_pressed
-    props.input.middle_x = input.middle_x; props.input.middle_y = input.middle_y
-    result := TabBar.Draw(frame, props, tabs[0:app.session_count])
-    app.tab_scroll = result.scroll_offset
-    app.tab_dragging = result.dragging; app.tab_drag_from = result.drag_from
-    app.tab_last_clicked_index = result.last_clicked_index
-    app.tab_last_clicked_at = result.last_clicked_at
-    app.tab_last_click_valid = result.last_click_valid
-    if result.reordered_from >= 0 && result.reordered_to >= 0 {
-        Tabs.Move(app, result.reordered_from, result.reordered_to)
-        app.tab_last_click_valid = false
-    } else if result.middle_clicked_index >= 0 && app.config.middle_click_closes_tab != 0 {
-        Tabs.Close(app, result.middle_clicked_index)
-        app.tab_last_click_valid = false
-    } else if result.closed_index >= 0 {
-        Tabs.Close(app, result.closed_index)
-        app.tab_last_click_valid = false
-    } else if result.double_clicked_index >= 0 && result.double_clicked_index < app.session_count {
-        index := result.double_clicked_index
-        app.rename_index = index; app.rename_focused = true
-        Records.CopyText(app.rename_text[:], Records.Title(*app.sessions[index]))
-        app.rename_cursor = cast(s32)Text.TextUntilNul(app.rename_text[:]).count
-        app.rename_text_anchor = app.rename_cursor; app.rename_scroll_x = 0
-        app.rename_anchor = result.selected_tab_bounds
-        Tabs.SetActive(app, index)
-    } else if result.activated_index >= 0 {
-        Tabs.SetActive(app, result.activated_index)
-    }
-}
-
 // Hands the renderer a frame's non-ASCII characters together, so a screen of
 // new glyphs rebakes each font once instead of once per character.
 PrepareCells :: (app: *State.State, terminal: *Engine.Terminal) {
@@ -254,45 +181,6 @@ DrawCursor :: (frame: Frames.Session, node: s32, app: *State.State,
     }
 }
 
-DrawDialogs :: (frame: Frames.Session, app: *State.State, persist: bool) -> bool {
-    Context.Draw(frame, app, persist)
-    if app.about_visible {
-        key := KeyboardTake(frame)
-        ignored: [128]u8
-        TypedTextTake(frame, ignored[:])
-        props: Modal.ActionModalProps
-        props.key = cast(u64)9100; props.title = "Terminal"
-        props.message = "A Kryon terminal application."; props.scale = app.scale
-        props.show_close = true; props.close_label = "Close"
-        actions: [1]Modal.ActionModalAction
-        actions[0].key = cast(u64)9101; actions[0].label = "OK"
-        result := Modal.ActionModal(frame, props, actions[:])
-        if result.action != 0 || key == KeyEscape || key == KeyEnter { app.about_visible = false }
-    }
-    Search.Draw(frame, app)
-    font_changed: bool
-    if app.profile_prompt != Types.TERMINAL_PANE_PROFILE_PROMPT_NONE {
-        typed: [128]u8
-        key := KeyboardTake(frame)
-        input := TextFieldInputFor(key, KeyboardModifiers(frame), TypedTextTake(frame, typed[:]))
-        result := Dialog.Draw(frame, cast(u64)9400, Profile.PromptTitle(app.profile_prompt), "Save",
-            app.profile_text[:], *app.profile_cursor, *app.profile_anchor, *app.profile_scroll_x,
-            *app.profile_focused, input, app.scale)
-        if result == 2 { font_changed = Profile.ApplyPrompt(app, persist).font }
-        if result != 0 { app.profile_prompt = Types.TERMINAL_PANE_PROFILE_PROMPT_NONE; app.profile_focused = false }
-    }
-    if app.rename_index >= 0 && app.rename_index < app.session_count {
-        typed: [128]u8
-        key := KeyboardTake(frame)
-        input := TextFieldInputFor(key, KeyboardModifiers(frame), TypedTextTake(frame, typed[:]))
-        result := Dialog.Draw(frame, cast(u64)9300, "Title", "Rename", app.rename_text[:],
-            *app.rename_cursor, *app.rename_text_anchor, *app.rename_scroll_x, *app.rename_focused, input, app.scale)
-        if result == 2 { Records.SetTitle(*app.sessions[app.rename_index], Text.TextUntilNul(app.rename_text[:])) }
-        if result != 0 { app.rename_index = -1; app.rename_focused = false }
-    } else if app.rename_index >= 0 { app.rename_index = -1; app.rename_focused = false }
-    return font_changed
-}
-
 #scope_export
 // Hosts supply device edges and time; widget interaction and painting stay here.
 ViewInput :: struct {
@@ -303,6 +191,10 @@ ViewInput :: struct {
     middle_y: float32
 }
 ViewResult :: struct { node: s32; font_changed: bool; }
+
+FrameReady :: (frame: Frames.Session, app: *State.State) -> bool {
+    return app != null && Frames.SessionValid(frame) && Tree.TreeIsBuilding(frame)
+}
 
 CursorBlinkOn :: (app: *State.State, now: float64) -> bool {
     if !app.cursor_blink_ready || now < app.cursor_blink_at { State.ResetCursorBlink(app, now) }
@@ -323,77 +215,37 @@ NextTick :: (app: *State.State, now: float64) -> float64 {
     return next
 }
 
-Draw :: (frame: Frames.Session, app: *State.State, bounds: Rectangle,
-    input: ViewInput, persist: bool = true) -> ViewResult {
-    result: ViewResult
-    result.node = -1
-    if app == null || !Frames.SessionValid(frame) || !Tree.TreeIsBuilding(frame) { return result }
-    Paint.PaintRoundedFill(frame, Tree.TreeCurrentParent(frame), bounds, 0.0, 0, Opaque(app.palette.background))
-    menu_h := Chrome.MenuBarHeight(app)
-    tab_h := Chrome.TabBarHeight(app)
-    if tab_h > 0 {
-        DrawTabs(frame, app, Rectangle.{bounds.x, bounds.y + cast(float32)menu_h,
-            bounds.width, cast(float32)tab_h}, input)
+// Rasterize the grid owned by the desktop host on the retained terminal pane.
+PaintGrid :: (frame: Frames.Session, node: s32, app: *State.State,
+    viewport: Rectangle, active: *Records.Session, theme: Colors.TerminalPaneColors, now: float64) {
+    terminal := *active.terminal
+    Profile.SeedMissing(*app.config, *app.palette, terminal)
+    measured := Pane.MeasureTerminalPaneContent(viewport, app.config.font_size, app.scale)
+    app.viewport = measured.content; app.cell_w = measured.cell_width
+    app.line_h = measured.line_height; app.visible_rows = measured.rows
+    Engine.terminal_resize(terminal, measured.cols, measured.rows)
+    total := Engine.terminal_visible_line_count(terminal)
+    max_scroll := total - app.visible_rows
+    if max_scroll < 0 { max_scroll = 0 }
+    active.scroll_offset = Clamp(active.scroll_offset, 0, max_scroll)
+    app.first_visible_row = Selection.TerminalPaneSelectionFirstVisibleRow(total, app.visible_rows, active.scroll_offset)
+    values := Colors.TerminalPaneProfileColors.{terminal.default_fg, terminal.default_bg,
+        terminal.cursor_color, terminal.selection_fg, terminal.selection_bg}
+    colors := Colors.ResolveTerminalPaneViewColors(*app.palette.terminal_palette,
+        *terminal.palette_overrides[0], values, theme)
+    Paint.PaintRoundedFill(frame, node, viewport, 0.0, 0,
+        Opacity(colors.background, app.config.background_opacity))
+    blink_on := (cast(s64)(now * 2.0) & 1) == 0
+    DrawSixel(frame, node, app, terminal, colors)
+    DrawCells(frame, node, app, terminal, theme, colors, blink_on)
+    DrawCursor(frame, node, app, active, colors, CursorBlinkOn(app, now))
+    if app.bell_until > now {
+        alpha := cast(float32)((app.bell_until - now) / 0.18)
+        if alpha > 1.0 { alpha = 1.0 }
+        overlay := theme.bell_overlay; border := theme.bell_border
+        overlay.a = cast(u8)(cast(float32)overlay.a * alpha)
+        border.a = cast(u8)(cast(float32)border.a * alpha)
+        Paint.PaintRoundedFill(frame, node, viewport, 0.0, 0, overlay)
+        Paint.PaintRoundedOutline(frame, node, viewport, 0.0, 0, 1.0, border)
     }
-    viewport := Pane.TerminalPaneContentBounds(bounds, Chrome.Height(app), 0, app.scale)
-    BackgroundImage(frame, app, viewport)
-    result.node = Tree.TreeSubmitCurrent(frame, cast(u64)1400,
-        cast(s32)Kinds.WidgetKind.WidgetKindTextArea, viewport)
-    Tree.TreeSetInteractive(frame, result.node, false, false, 0)
-    active := Tabs.Active(app)
-    theme := Colors.GetTerminalPaneThemeColors()
-    if active == null {
-        Paint.PaintRoundedFill(frame, result.node, viewport, 0.0, 0,
-            Opacity(theme.background, app.config.background_opacity))
-        props: Label.Props
-        props.key = cast(u64)1402; props.text = "Starting terminal..."
-        props.bounds = Rectangle.{viewport.x + 10.0, viewport.y + 10.0,
-            viewport.width - 20.0, 24.0 * app.scale}
-        props.size = app.config.font_size; props.wrap = Label.Wrap.TextWrapNone
-        Label.Draw(frame, props)
-    } else {
-        terminal := *active.terminal
-        Profile.SeedMissing(*app.config, *app.palette, terminal)
-        measured := Pane.MeasureTerminalPaneContent(viewport, app.config.font_size, app.scale)
-        app.viewport = measured.content; app.cell_w = measured.cell_width
-        app.line_h = measured.line_height; app.visible_rows = measured.rows
-        Engine.terminal_resize(terminal, measured.cols, measured.rows)
-        total := Engine.terminal_visible_line_count(terminal)
-        max_scroll := total - app.visible_rows
-        if max_scroll < 0 { max_scroll = 0 }
-        active.scroll_offset = Clamp(active.scroll_offset, 0, max_scroll)
-        app.first_visible_row = Selection.TerminalPaneSelectionFirstVisibleRow(total, app.visible_rows, active.scroll_offset)
-        values := Colors.TerminalPaneProfileColors.{terminal.default_fg, terminal.default_bg,
-            terminal.cursor_color, terminal.selection_fg, terminal.selection_bg}
-        colors := Colors.ResolveTerminalPaneViewColors(*app.palette.terminal_palette,
-            *terminal.palette_overrides[0], values, theme)
-        Paint.PaintRoundedFill(frame, result.node, viewport, 0.0, 0,
-            Opacity(colors.background, app.config.background_opacity))
-        blink_on := (cast(s64)(input.now * 2.0) & 1) == 0
-        DrawSixel(frame, result.node, app, terminal, colors)
-        DrawCells(frame, result.node, app, terminal, theme, colors, blink_on)
-        DrawCursor(frame, result.node, app, active, colors, CursorBlinkOn(app, input.now))
-        if app.bell_until > input.now {
-            alpha := cast(float32)((app.bell_until - input.now) / 0.18)
-            if alpha > 1.0 { alpha = 1.0 }
-            overlay := theme.bell_overlay; border := theme.bell_border
-            overlay.a = cast(u8)(cast(float32)overlay.a * alpha)
-            border.a = cast(u8)(cast(float32)border.a * alpha)
-            Paint.PaintRoundedFill(frame, result.node, viewport, 0.0, 0, overlay)
-            Paint.PaintRoundedOutline(frame, result.node, viewport, 0.0, 0, 1.0, border)
-        }
-        if active.scroll_offset > 0 {
-            Pane.DrawTerminalPaneScrollIndicator(frame, result.node,
-                .{viewport, active.scroll_offset, cast(s32)(13.0 * app.scale), theme}, app.scale)
-        }
-    }
-    // Kryon menus are submitted after the page content: their dropdown and
-    // submenu panels must paint above, and take pointer input over, the tabs
-    // and terminal pane. Dialogs and the context menu still stack on top.
-    if menu_h > 0 {
-        Menu.Draw(frame, app, Rectangle.{bounds.x, bounds.y, bounds.width, cast(float32)menu_h},
-            persist, input.menu_key_fresh)
-    }
-    result.font_changed = DrawDialogs(frame, app, persist)
-    return result
 }

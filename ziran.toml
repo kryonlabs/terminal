@@ -1,20 +1,22 @@
 [package]
 name = "terminal"
-entry = "src/app/app_main.zi"
-module_roots = ["src", "src/app", "src/terminal_pane", "tests", "benchmarks"]
+entry = "src/app/app_main.tsx"
+module_roots = ["src", "src/app", "src/terminal_pane", "src/tsx", "tests", "benchmarks"]
 
 [toolchain]
 git = "https://git.waozi.xyz/ziranlang/ziran.git"
-ref = "1b7608b82eb204a2882457d503bbf31062d4eefb"
+ref = "f15211470c1f0e256be93112780233904da3226a"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "39f7540d193ccaa2096e1115df608da8116b32b7"
+ref = "6dd57498151ea2d0cb08db5f835aa2593aaef7e7"
 
 [exports]
 app_host = "src/app/app_host.zi"
 terminal = "src/terminal.zi"
 terminal_pane_widget = "src/terminal_pane/terminal_pane_widget.zi"
+"tsx/terminal_pane" = "src/tsx/terminal_pane_component.tsx"
+"tsx/terminal_pane_scroll_indicator" = "src/tsx/terminal_pane_scroll_indicator_component.tsx"
 terminal_pane_cursor = "src/terminal_pane/terminal_pane_cursor.zi"
 terminal_pane_keys = "src/terminal_pane/terminal_pane_keys.zi"
 terminal_keyboard = "src/terminal_pane/terminal_keyboard.zi"

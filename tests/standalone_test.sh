@@ -10,9 +10,9 @@ if test ! -f ziran.local.toml; then lock_flags=--locked; fi
 mkdir -p build/ziran
 work=$(mktemp -d "$root/build/ziran/standalone-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-"$ziran" ir --project $lock_flags --entry app_main:main -o "$work/ir" src/app/app_main.zi
+"$ziran" ir --project $lock_flags --target=c --root src --entry app_main:main -o "$work/ir" src/app/app_main.tsx
 for form in source saved; do
-    input=src/app/app_main.zi
+    input=src/app/app_main.tsx
     if test "$form" = saved; then input=$work/ir/app_main.zir; fi
     output=$work/$form-c
     ZIRAN="$ziran" sh scripts/build.sh c "$output" "$input"
