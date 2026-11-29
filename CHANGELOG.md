@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Use the compiler fix that stores TS and TSX exports as checked `.zir` modules
+  in published ZX libraries.
+
 - Select the published native TSX toolchain and Kryon widget APIs through the
   ordinary package graph for standalone and embedded terminal frames.
 - Keep native pane composition package-private. Applications compose the typed
