@@ -32,8 +32,8 @@ make install               # PREFIX=~/.local by default
 
 ## Pins
 
-- Ziran toolchain: `bbaac5e493973e616e90f1f7ac84dfeb32134194`
-- Kryon: `1044aea9592a8ea0c0906161131712540a7bc931`
+- Ziran toolchain: `f065682d0dd8def8cb411d1362694d7378f7c172`
+- Kryon: `55a24a22b03aec8afd4ab6d47d4114e2bc7b8a57`
 
 ## Rules
 
