@@ -152,6 +152,7 @@ MeasureTerminalPaneScrollIndicator :: (indicator: TerminalPaneScrollIndicator,
         Fonts.GlyphWidth(TextView(label[0:length]), font, ""), metrics)
 }
 
+#scope_package
 DrawTerminalPaneScrollIndicator :: (session: Sessions.Session, node: s32,
     indicator: TerminalPaneScrollIndicator, scale: float32 = 1.0) -> Rectangle {
     bounds := MeasureTerminalPaneScrollIndicator(indicator, scale)
@@ -318,7 +319,7 @@ PlainCell :: (pane: *TerminalPane, col: s32, row: s32) -> *Engine.Cell {
     return cell
 }
 
-#scope_export
+#scope_package
 // Embedded panes and the application use the same Terminal state and parser.
 // Input and paint belong to an explicit Kryon frame rather than global polling.
 DrawTerminalPane :: (session: Sessions.Session, pane: TerminalPane) -> TerminalPaneResult {
@@ -432,6 +433,7 @@ DrawTerminalPane :: (session: Sessions.Session, pane: TerminalPane) -> TerminalP
     return result
 }
 
+#scope_export
 // Shared with complete application hosts and hosts that own pointer gestures.
 TerminalPaneLinkAt :: (terminal: *Engine.Terminal, view: *Engine.TerminalViewport,
     col: s32, row: s32, out: []u8) -> string {

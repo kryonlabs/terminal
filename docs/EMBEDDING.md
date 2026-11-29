@@ -12,7 +12,15 @@ ziran pkg list terminal
 Commit the generated `ziran.lock` with the application's manifest. Use
 `#import "terminal/terminal"` for the parser, `Terminal`/`Cell` state, scrollback and
 owned PTY lifecycle, and `#import "terminal/terminal_pane_widget"` for
-`TerminalPane` and `DrawTerminalPane`. The pane accepts the host's existing
+native pane types, measurement and input policy. Compose the pane in TSX:
+
+```tsx
+import { TerminalPane } from "terminal/tsx/terminal_pane";
+
+const result = TerminalPane({session: session, props: pane});
+```
+
+The native drawing operations are package-private. The pane accepts the host's existing
 Kryon session and bounds; it creates no window, event loop or application
 configuration. `terminal/app_host` is available when embedding the complete tabbed
 Terminal application instead of a single pane.
@@ -71,7 +79,8 @@ needed in application code.
 then compiles and runs package-qualified imports in C from source and
 saved IR. It checks Unicode/ANSI parsing, pane painting through the host's
 Kryon session, keyboard encoding and clipboard storage without a desktop
-display. The consumer has its own module roots and checks that Terminal's
-private modules stay unavailable through package-qualified imports.
+display. The consumer has its own module roots and composes the pane through
+its typed TSX component. It checks that private modules and native pane drawing
+operations stay unavailable through package-qualified imports.
 `TERMINAL_PACKAGE_LOCKED=1 make package-test` checks committed Git packages with
 `--locked` after generating the consumer's dependency lock.

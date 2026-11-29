@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Select the published native TSX toolchain and Kryon widget APIs through the
+  ordinary package graph for standalone and embedded terminal frames.
+- Keep native pane composition package-private. Applications compose the typed
+  TSX components; native measurement, parser and input APIs remain available.
+
 - Export typed `TerminalPane` and `TerminalPaneScrollIndicator` TSX components
   for drawing in an existing Kryon frame.
 - Compose the desktop and ZX application frames in native TSX, including the

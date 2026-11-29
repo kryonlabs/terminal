@@ -24,6 +24,7 @@ work=$(mktemp -d "$root/build/ziran/package-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir -p "$work/src"
 cp tests/package_consumer.zi "$work/src/consumer.zi"
+cp tests/package_consumer_view.tsx "$work/src/consumer_view.tsx"
 cp tests/terminal_pane_widget_host.zi tests/terminal_clipboard_host.zi "$work/src/"
 python3 - "$work" "$root" "$compiler" "$kryon" "$revision" "$locked" <<'PYTEST'
 import json
@@ -78,6 +79,13 @@ if "$compiler" check --project $consumer_flags src/private.zi > private.log 2>&1
     exit 1
 fi
 rg -q 'is not exported by a direct dependency' private.log
+printf '%s\n' 'Pane :: #import "terminal/terminal_pane_widget";' \
+    'Draw :: () { unused Pane.DrawTerminalPane; }' > src/private.zi
+if "$compiler" check --project $consumer_flags src/private.zi > private.log 2>&1; then
+    echo 'An external application imported native Terminal pane composition' >&2
+    exit 1
+fi
+rg -q 'package-private' private.log
 "$compiler" ir --project $consumer_flags --entry consumer:main -o ir src/consumer.zi
 for form in source saved; do
     input=src/consumer.zi

@@ -1,6 +1,7 @@
 // External host: every Terminal import goes through its public package API.
 Engine :: #import "terminal/terminal";
 Pane :: #import "terminal/terminal_pane_widget";
+View :: #import "consumer_view";
 Keys :: #import "terminal/terminal_pane_keys";
 Keyboard :: #import "terminal/terminal_keyboard";
 Colors :: #import "terminal/terminal_pane_profile_colors";
@@ -51,7 +52,7 @@ main :: () -> s32 {
     pane.key = cast(u64)1; pane.bounds = bounds; pane.terminal = *terminal
     pane.font_size = 14; pane.padding = 2
     pane.colors = Colors.GetTerminalPaneThemeColors()
-    result := Pane.DrawTerminalPane(session, pane)
+    result := View.TerminalView(session, pane)
     if result.cols != 8 || result.rows != 4 || Paint.PendingPaintCount(session) < 4 ||
         Paint.PendingPaintAt(session, 2).value != "Á" ||
         Paint.PendingPaintAt(session, 3).value != "界" { return 4 }
