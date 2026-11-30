@@ -5,11 +5,11 @@ module_roots = ["src", "src/app", "src/terminal_pane", "src/tsx", "tests", "benc
 
 [toolchain]
 git = "https://git.waozi.xyz/ziranlang/ziran.git"
-ref = "f065682d0dd8def8cb411d1362694d7378f7c172"
+ref = "52aa406339da1e6d3c064d785f266dc87bdfd57d"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "55a24a22b03aec8afd4ab6d47d4114e2bc7b8a57"
+ref = "5a08a3141c72cc419c0a4ff87c878ffac077071e"
 
 [exports]
 app_host = "src/app/app_host.zi"

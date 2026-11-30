@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Align the standalone and embedded TSX package graph with published Kryon
-  `55a24a22` and Ziran `f065682d`.
+  `5a08a314` and Ziran `52aa4063`.
 
 - Use the compiler fix that stores TS and TSX exports as checked `.zir` modules
   in published ZX libraries.
