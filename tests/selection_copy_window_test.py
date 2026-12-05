@@ -174,6 +174,26 @@ def main():
                             'Right-click on a selection opened a menu that took the keyboard')
                 assert data[before:] == b'z', data[before:]
 
+                # Reversed same-row endpoints also represent chosen text,
+                # even when the drag leaves just one character selected.
+                for end_column, expected in ((5.5, 'beta'), (8.5, 'a')):
+                    time.sleep(.5)
+                    owner = subprocess.Popen(['xclip','-quiet','-selection','clipboard','-in'],env=env,
+                                             stdin=subprocess.PIPE,stdout=log,stderr=log)
+                    owners.append(owner); owner.stdin.write(b'reverse sentinel'); owner.stdin.close(); time.sleep(.2)
+                    wait(lambda: selection(env, 'clipboard') == 'reverse sentinel', 'Fresh reverse-copy sentinel')
+                    xdo('mousemove', '--window', window, int(cell * 10.5), y)
+                    xdo('mousedown', '1'); time.sleep(.1)
+                    xdo('mousemove', '--window', window, int(cell * end_column), y)
+                    time.sleep(.1); xdo('mouseup', '1')
+                    wait(lambda: selection(env, 'primary') == expected, 'Right-to-left selection text')
+                    xdo('mousedown', '3'); time.sleep(.1); xdo('mouseup', '3')
+                    wait(lambda: selection(env, 'clipboard') == expected,
+                         lambda: f'Right-click did not copy reversed selection {expected!r}', 2)
+                    assert selection(env, 'primary') == expected, 'Reverse copy cleared PRIMARY'
+                    wait(lambda: window_rows(window, env, 0, TEXT_ROW) == baseline,
+                         'Reverse copy left a highlight or opened a menu')
+
                 # Re-select before testing the independent HTML action; a menu
                 # activation must not make that action depend on stale UI state.
                 time.sleep(.5)

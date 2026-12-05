@@ -102,7 +102,8 @@ ChosenSelection :: (app: *State.State) -> bool {
     selection := *app.selection
     if selection.active == 0 { return false }
     return selection.mode != Select.TERMINAL_PANE_SELECTION_CHAR || app.selection_click_count > 1 ||
-        selection.start_row != selection.end_row || selection.end_col - selection.start_col > 1
+        selection.start_row != selection.end_row || selection.end_col < selection.start_col ||
+        selection.end_col - selection.start_col > 1
 }
 
 // Right-click on a selection copies it to CLIPBOARD and clears the highlight.

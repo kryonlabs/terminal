@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Copy right-to-left text selections on right-click instead of opening the menu.
+
 - Align the standalone and embedded TSX package graph with published Kryon
   `5a08a314` and Ziran `52aa4063`.
 
