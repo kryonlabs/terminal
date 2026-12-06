@@ -12,23 +12,25 @@ import { State } from "app_state";
 import * as Engine from "terminal";
 
 function Item(command: Actions.Command, label: string, accelerator: string = ""): MenuItem {
-    return {id: s32(command), label: label, accelerator: accelerator};
+    return nativeInit<MenuItem>({id: s32(command), label: label, accelerator: accelerator});
 }
 
 export function DrawMenu(frame: Session, app: NativeRef<State>, bounds: Rectangle,
     persist: boolean, fresh: boolean): void {
     if (!app.launch.show_menubar) { MenuStateInit(nativeRef(app.menu)); return; }
-    let props: Props = {key: u64(1200), bounds: bounds, scale: app.scale};
+    let props: Props = nativeInit<Props>({key: u64(1200), bounds: bounds, scale: app.scale});
     const owned = app.menu.focused || app.menu.open_index >= s32(0);
     if (owned) {
         const key = KeyboardTake(frame);
         if (!HandleMenuKey(app, key, KeyboardModifiers(frame), fresh)) {
-            props.input = {up: key === Keys.KeyUp, down: key === Keys.KeyDown, left: key === Keys.KeyLeft,
-                right: key === Keys.KeyRight, home: key === Keys.KeyHome, end: key === Keys.KeyEnd,
-                enter: key === Keys.KeyEnter, space: key === s32(32), escape: key === Keys.KeyEscape};
+            props.input.up = key === Keys.KeyUp; props.input.down = key === Keys.KeyDown;
+            props.input.left = key === Keys.KeyLeft; props.input.right = key === Keys.KeyRight;
+            props.input.home = key === Keys.KeyHome; props.input.end = key === Keys.KeyEnd;
+            props.input.enter = key === Keys.KeyEnter; props.input.space = key === s32(32);
+            props.input.escape = key === Keys.KeyEscape;
         }
     }
-    const separator: MenuItem = {kind: MenuItemKind.MenuSeparator};
+    const separator: MenuItem = nativeInit<MenuItem>({kind: MenuItemKind.MenuSeparator});
     const file: [MenuItem, MenuItem, MenuItem, MenuItem] = [
         Item(Actions.Command.NewTab, "New Tab", "Ctrl+Shift+T"),
         Item(Actions.Command.CloseTab, "Close Tab", "Ctrl+Shift+W"), separator,
@@ -49,12 +51,12 @@ export function DrawMenu(frame: Session, app: NativeRef<State>, bounds: Rectangl
     ];
     const radio = MenuItemKind.MenuRadio;
     const cursor: [MenuItem, MenuItem, MenuItem] = [
-        {id: s32(Actions.Command.CursorBlock), label: "Block", kind: radio,
-            checked: app.config.cursor_style === Engine.TERMINAL_CURSOR_BLOCK},
-        {id: s32(Actions.Command.CursorUnderline), label: "Underline", kind: radio,
-            checked: app.config.cursor_style === Engine.TERMINAL_CURSOR_UNDERLINE},
-        {id: s32(Actions.Command.CursorBar), label: "Bar", kind: radio,
-            checked: app.config.cursor_style === Engine.TERMINAL_CURSOR_BAR},
+        nativeInit<MenuItem>({id: s32(Actions.Command.CursorBlock), label: "Block", kind: radio,
+            checked: app.config.cursor_style === Engine.TERMINAL_CURSOR_BLOCK}),
+        nativeInit<MenuItem>({id: s32(Actions.Command.CursorUnderline), label: "Underline", kind: radio,
+            checked: app.config.cursor_style === Engine.TERMINAL_CURSOR_UNDERLINE}),
+        nativeInit<MenuItem>({id: s32(Actions.Command.CursorBar), label: "Bar", kind: radio,
+            checked: app.config.cursor_style === Engine.TERMINAL_CURSOR_BAR}),
     ];
     const terminal: [MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem,
         MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem, MenuItem,
@@ -70,7 +72,7 @@ export function DrawMenu(frame: Session, app: NativeRef<State>, bounds: Rectangl
         Item(Actions.Command.ProfileCursorColor, "Cursor Color..."),
         Item(Actions.Command.ProfileSelectionForeground, "Selection Foreground..."),
         Item(Actions.Command.ProfileSelectionBackground, "Selection Background..."),
-        {kind: MenuItemKind.MenuSubmenu, label: "Cursor Style", submenu: nativeSlice(cursor)}, separator,
+        nativeInit<MenuItem>({kind: MenuItemKind.MenuSubmenu, label: "Cursor Style", submenu: nativeSlice(cursor)}), separator,
         Item(Actions.Command.ProfileDynamicTitleMode, "Dynamic Title Mode..."),
         Item(Actions.Command.ProfileBackspaceBinding, "Backspace Key..."),
         Item(Actions.Command.ProfileDeleteBinding, "Delete Key..."),
@@ -101,7 +103,7 @@ export function DrawMenu(frame: Session, app: NativeRef<State>, bounds: Rectangl
     ];
     const result = <Menu session={frame} props={props} groups={nativeSlice(groups)} state={nativeRef(app.menu)}/>;
     if (owned || app.menu.focused || app.menu.open_index >= s32(0)) {
-        let ignored: InputBuffer = {};
+        let ignored: InputBuffer = nativeInit<InputBuffer>({});
         TypedTextTake(frame, nativeSlice(ignored.bytes));
     }
     if (result.activated_id > s32(0)) { Actions.ExecuteMenuItem(app, result.activated_id, persist); }

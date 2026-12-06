@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Update terminal tabs, menus and prompts for checked native TSX records,
+  borrowed slices and nullable session references, and pin the matching
+  Kryon and Ziran contracts.
+
 - Copy right-to-left text selections on right-click instead of opening the menu.
 
 - Align the standalone and embedded TSX package graph with published Kryon

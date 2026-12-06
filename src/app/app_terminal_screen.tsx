@@ -23,10 +23,15 @@ import { GetTerminalPaneThemeColors } from "terminal_pane_profile_colors";
 
 function DrawTabs(frame: Session, app: NativeRef<State.State>, bounds: Rectangle, input: Raster.ViewInput): void {
     let tabs: [NativeTabs.Tab, NativeTabs.Tab, NativeTabs.Tab, NativeTabs.Tab,
-        NativeTabs.Tab, NativeTabs.Tab, NativeTabs.Tab, NativeTabs.Tab] = [{}, {}, {}, {}, {}, {}, {}, {}];
+        NativeTabs.Tab, NativeTabs.Tab, NativeTabs.Tab, NativeTabs.Tab] = [
+        nativeInit<NativeTabs.Tab>({}), nativeInit<NativeTabs.Tab>({}),
+        nativeInit<NativeTabs.Tab>({}), nativeInit<NativeTabs.Tab>({}),
+        nativeInit<NativeTabs.Tab>({}), nativeInit<NativeTabs.Tab>({}),
+        nativeInit<NativeTabs.Tab>({}), nativeInit<NativeTabs.Tab>({}),
+    ];
     for (let index = s32(0); index < app.session_count; index += s32(1)) {
-        tabs[index] = {key: u64(s32(1500) + index), label: Records.Title(nativeRef(app.sessions[index])),
-            closeable: app.session_count > s32(1)};
+        nativeSet(tabs, index, nativeInit<NativeTabs.Tab>({key: u64(s32(1500) + index), label: Records.Title(nativeRef(nativeAt(app.sessions, index))),
+            closeable: app.session_count > s32(1)}));
     }
     const result = <TabBar session={frame} tabs={nativeSlice(tabs, s32(0), app.session_count)} props={{
         key: u64(1500), bounds: bounds, scale: app.scale, selected_index: app.active,
@@ -56,7 +61,7 @@ function DrawTabs(frame: Session, app: NativeRef<State.State>, bounds: Rectangle
         const index = result.double_clicked_index;
         app.rename_index = index;
         app.rename_focused = true;
-        Records.CopyText(nativeSlice(app.rename_text), Records.Title(nativeRef(app.sessions[index])));
+        Records.CopyText(nativeSlice(app.rename_text), Records.Title(nativeRef(nativeAt(app.sessions, index))));
         app.rename_cursor = s32(TextUntilNul(nativeSlice(app.rename_text)).count);
         app.rename_text_anchor = app.rename_cursor;
         app.rename_scroll_x = s32(0);
@@ -69,7 +74,7 @@ function DrawTabs(frame: Session, app: NativeRef<State.State>, bounds: Rectangle
 
 export function Draw(frame: Session, app: NativeRef<State.State>, bounds: Rectangle, input: Raster.ViewInput,
     persist: boolean = true): Raster.ViewResult {
-    if (!Raster.FrameReady(frame, app)) { return {node: s32(-1)}; }
+    if (!Raster.FrameReady(frame, app)) { return nativeInit<Raster.ViewResult>({node: s32(-1)}); }
     PaintRoundedFill(frame, TreeCurrentParent(frame), bounds, 0, s32(0), Raster.Opaque(app.palette.background));
     const menuHeight = Chrome.MenuBarHeight(app);
     const tabHeight = Chrome.TabBarHeight(app);
@@ -86,8 +91,8 @@ export function Draw(frame: Session, app: NativeRef<State.State>, bounds: Rectan
     }
     const pane = <TerminalPane session={frame} props={{key: u64(1400), bounds: viewport, host_paints: true}}/>;
     const theme = GetTerminalPaneThemeColors();
-    if (Tabs.HasActive(app)) {
-        const active = Tabs.Active(app);
+    const active = Tabs.Active(app);
+    if (active !== null) {
         Raster.PaintGrid(frame, pane.node, app, viewport, active, theme, input.now);
         if (active.scroll_offset > s32(0)) {
             <TerminalPaneScrollIndicator session={frame} node={pane.node} scale={app.scale}

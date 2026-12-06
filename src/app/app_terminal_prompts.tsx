@@ -22,12 +22,12 @@ import * as Tabs from "app_sessions";
 import { State } from "app_state";
 import { TERMINAL_PANE_PROFILE_PROMPT_NONE } from "terminal_pane_profile_types";
 
-function Prompt(session: Session, key: u64, title: string, action: string, output: u8[],
+function Prompt(session: Session, key: u64, title: string, action: string, output: NativeSlice<u8>,
     cursor: NativeRef<s32>, anchor: NativeRef<s32>, scrollX: NativeRef<s32>, focused: NativeRef<boolean>,
     input: NativeField.Input, scale: float32): s32 {
     if (output.count <= s64(0) || output.count > s64(1024)) { return s32(0); }
     const zoom = scale > 0 ? scale : float32(1);
-    let pending: Dialog.PromptEdit = {};
+    let pending: Dialog.PromptEdit = nativeInit<Dialog.PromptEdit>({});
     const pendingEdit = nativeRef(pending);
     const frame = <ResolvedModal session={session} props={{key: key, title: title, scale: zoom,
         width: s32(float32(420) * zoom), height: s32(float32(160) * zoom), has_right_action: true,
@@ -78,13 +78,13 @@ function Prompt(session: Session, key: u64, title: string, action: string, outpu
 
 export function DrawContextMenu(frame: Session, app: NativeRef<State>, persist: boolean): void {
     if (!app.context_menu_open) { return; }
-    if (!Tabs.HasActive(app)) { app.context_menu_open = false; return; }
     const active = Tabs.Active(app);
-    let items: Context.MenuItems = {};
+    if (active === null) { app.context_menu_open = false; return; }
+    let items: Context.MenuItems = nativeInit<Context.MenuItems>({});
     const count = Context.BuildItems(app, active, nativeSlice(items.values));
     if (count <= s32(0)) { app.context_menu_open = false; return; }
     const escape = KeyboardTake(frame) === KeyEscape;
-    let ignored: Dialog.InputBuffer = {};
+    let ignored: Dialog.InputBuffer = nativeInit<Dialog.InputBuffer>({});
     TypedTextTake(frame, nativeSlice(ignored.bytes));
     const result = <ContextMenu session={frame} items={nativeSlice(items.values, s32(0), count)} props={{key: u64(1300),
         open: app.context_menu_open, x: float32(app.context_menu_x), y: float32(app.context_menu_y),
@@ -98,7 +98,7 @@ export function DrawSearch(frame: Session, app: NativeRef<State>): void {
     const key = KeyboardTake(frame);
     const modifiers = KeyboardModifiers(frame);
     Search.HandleShortcut(app, key, modifiers);
-    let typed: Dialog.InputBuffer = {};
+    let typed: Dialog.InputBuffer = nativeInit<Dialog.InputBuffer>({});
     const input = TextFieldInputFor(key, modifiers, TypedTextTake(frame, nativeSlice(typed.bytes)));
     const result = Prompt(frame, u64(9200), "Find", "Find", nativeSlice(app.search_text),
         nativeRef(app.search_cursor), nativeRef(app.search_anchor), nativeRef(app.search_scroll_x),
@@ -118,9 +118,9 @@ export function DrawDialogs(frame: Session, app: NativeRef<State>, persist: bool
     DrawContextMenu(frame, app, persist);
     if (app.about_visible) {
         const key = KeyboardTake(frame);
-        let ignored: Dialog.InputBuffer = {};
+        let ignored: Dialog.InputBuffer = nativeInit<Dialog.InputBuffer>({});
         TypedTextTake(frame, nativeSlice(ignored.bytes));
-        const actions: [NativeModal.ActionModalAction] = [{key: u64(9101), label: "OK"}];
+        const actions: [NativeModal.ActionModalAction] = [nativeInit<NativeModal.ActionModalAction>({key: u64(9101), label: "OK"})];
         const result = <ActionModal session={frame} actions={nativeSlice(actions)} props={{key: u64(9100), title: "Terminal",
             message: "A Kryon terminal application.", scale: app.scale, show_close: true, close_label: "Close"}}/>;
         if (result.action !== s32(0) || key === KeyEscape || key === KeyEnter) { app.about_visible = false; }
@@ -128,7 +128,7 @@ export function DrawDialogs(frame: Session, app: NativeRef<State>, persist: bool
     DrawSearch(frame, app);
     let fontChanged = false;
     if (app.profile_prompt !== TERMINAL_PANE_PROFILE_PROMPT_NONE) {
-        let typed: Dialog.InputBuffer = {};
+        let typed: Dialog.InputBuffer = nativeInit<Dialog.InputBuffer>({});
         const key = KeyboardTake(frame);
         const input = TextFieldInputFor(key, KeyboardModifiers(frame), TypedTextTake(frame, nativeSlice(typed.bytes)));
         const result = Prompt(frame, u64(9400), Profile.PromptTitle(app.profile_prompt), "Save",
@@ -142,14 +142,14 @@ export function DrawDialogs(frame: Session, app: NativeRef<State>, persist: bool
     }
     if (app.rename_index >= s32(0)) {
         if (app.rename_index < app.session_count) {
-            let typed: Dialog.InputBuffer = {};
+            let typed: Dialog.InputBuffer = nativeInit<Dialog.InputBuffer>({});
             const key = KeyboardTake(frame);
             const input = TextFieldInputFor(key, KeyboardModifiers(frame), TypedTextTake(frame, nativeSlice(typed.bytes)));
             const result = Prompt(frame, u64(9300), "Title", "Rename", nativeSlice(app.rename_text),
                 nativeRef(app.rename_cursor), nativeRef(app.rename_text_anchor), nativeRef(app.rename_scroll_x),
                 nativeRef(app.rename_focused), input, app.scale);
             if (result === s32(2)) {
-                SetTitle(nativeRef(app.sessions[app.rename_index]), TextUntilNul(nativeSlice(app.rename_text)));
+                SetTitle(nativeRef(nativeAt(app.sessions, app.rename_index)), TextUntilNul(nativeSlice(app.rename_text)));
             }
             if (result === s32(0)) { return fontChanged; }
         }
