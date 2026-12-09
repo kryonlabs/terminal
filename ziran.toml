@@ -1,0 +1,14 @@
+[app]
+id = "terminal"
+source = "terminal.tsx"
+api = 1
+sequence = 1
+ui = true
+
+[dependencies]
+"ziran/clipboard" = "latest"
+"ziran/mui" = "latest"
+"ziran/process" = "latest"
+"ziran/terminal" = "latest"
+"ziran/text" = "latest"
+"ziran/ui" = "latest"

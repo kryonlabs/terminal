@@ -1,0 +1,94 @@
+.terminal-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: #101010;
+}
+
+.terminal-menubar,
+.terminal-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  background: #242427;
+  color: #f2f2f2;
+  border-bottom: 1px solid #414147;
+  padding: 2px 5px;
+}
+
+.terminal-menubar {
+  height: 33px;
+}
+
+.terminal-menubar .terminal-menu-trigger,
+.terminal-tab button,
+.terminal-tab-new {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #f2f2f2;
+  min-height: 25px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+
+.terminal-menubar .terminal-menu-trigger:hover,
+.terminal-tab button:hover,
+.terminal-tab-new:hover {
+  background: #44444a;
+}
+
+.terminal-tabs {
+  height: 32px;
+  overflow-x: auto;
+}
+
+.terminal-tab {
+  display: flex;
+  align-items: center;
+  background: #29292e;
+}
+
+.terminal-tab.active {
+  background: #414149;
+}
+
+.terminal-tab .terminal-tab-close,
+.terminal-tab-new {
+  font-size: 15px;
+  padding: 2px 6px;
+}
+
+.terminal-pane {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: text;
+}
+
+.terminal-image {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.terminal-notice {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  color: #f2f2f2;
+}
+
+.terminal-error {
+  color: #ffb4ab;
+}

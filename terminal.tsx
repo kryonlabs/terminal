@@ -1,0 +1,960 @@
+import { bounds, focus, signal, viewport } from "ziran";
+import type { KeyEvent, PointerEvent, WheelEvent } from "ziran";
+import { trim } from "ziran/text/ascii";
+import {
+  read as readClipboard,
+  write as writeClipboard
+} from "ziran/clipboard/clipboard";
+import { exit } from "ziran/process/process";
+import {
+  create as terminalCreate,
+  open as terminalOpen,
+  close as terminalClose,
+  profile as terminalProfile,
+  directory as terminalDirectory,
+  poll as terminalPoll,
+  frame as terminalFrame,
+  selection as terminalSelection,
+  paste as terminalPaste,
+  find as terminalFind,
+  pointer as terminalPointer,
+  scroll as terminalScroll,
+  key as terminalKey,
+  image as terminalImage
+} from "ziran/terminal/terminal";
+import { Dialog, DialogActions, DialogBody } from "ziran/ui/dialog";
+import { Popover } from "ziran/ui/popover";
+import { Menu } from "ziran/mui/menu";
+import "ziran/mui/palette.css";
+import "ziran/mui/foundation.css";
+import "ziran/mui/typography.css";
+import "ziran/mui/controls.css";
+import "ziran/mui/surfaces.css";
+import "ziran/mui/navigation.css";
+import {
+  defaultTab,
+  findSetting,
+  lowerAscii,
+  launchOptions,
+  profile,
+  save,
+  settings,
+  validate,
+  value
+} from "./settings";
+import type { LaunchTab, Setting } from "./settings";
+import "./terminal.css";
+
+interface Tab {
+  id: number;
+  title: string;
+  manualTitle: string;
+  hold: boolean;
+  status: number;
+}
+
+interface MenuItem {
+  id: string;
+  label: string;
+  kind?: "separator";
+}
+
+const launch = launchOptions();
+const pool = terminalCreate();
+const tabs = signal<Tab[]>([]);
+const active = signal(0);
+const image = signal(0);
+const menu = signal("");
+const context = signal(false);
+const contextPosition = signal({ x: 0, y: 0 });
+const dialog = signal("");
+const input = signal("");
+const message = signal("");
+const query = signal("");
+const notice = signal("");
+const revision = signal(0);
+const zoom = signal(0);
+let time = 0;
+let lastInput = 0;
+let primary = "";
+let pointerHeld = false;
+let clickCount = 0;
+let clickTime = -1000;
+let clickX = 0;
+let clickY = 0;
+let clickSession = 0;
+let dragTab = 0;
+let initialized = false;
+
+function activate(id: number): void {
+  menu.value = "";
+  context.value = false;
+  if (active.value !== id) {
+    image.value = 0;
+    active.value = id;
+  }
+  lastInput = time;
+  focus("terminal-pane");
+}
+
+function add(spec: LaunchTab): void {
+  const config = profile(zoom.value);
+  const id = terminalOpen(pool, spec.shell, spec.cwd, spec.command, config.history);
+  if (!id) {
+    notice.value = "Could not start the terminal session.";
+    return;
+  }
+  if (!terminalProfile(pool, id, config)) {
+    terminalClose(pool, id);
+    notice.value = "Could not load the configured terminal font.";
+    return;
+  }
+  tabs.value.push({
+    id,
+    title: "",
+    manualTitle: spec.title,
+    hold: spec.hold,
+    status: -1
+  });
+  activate(id);
+}
+
+function quit(): void {
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = tabs.value[index];
+    terminalClose(pool, tab.id);
+  }
+  exit(0);
+}
+
+function tabIndex(id: number): number {
+  for (let i = 0; i < tabs.value.length; i++) {
+    if (tabs.value[i].id === id) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function closeTab(id: number): void {
+  const index = tabIndex(id);
+  if (index < 0) {
+    return;
+  }
+  terminalClose(pool, id);
+  const remaining: Tab[] = [];
+  for (let i = 0; i < tabs.value.length; i++) {
+    if (i !== index) {
+      remaining.push(tabs.value[i]);
+    }
+  }
+  tabs.value = remaining;
+  if (!remaining.length) {
+    quit();
+  } else if (active.value === id) {
+    activate(remaining[Math.min(index, remaining.length - 1)].id);
+  }
+}
+
+function cycle(by: number): void {
+  const list = tabs.value;
+  if (list.length) {
+    const index = tabIndex(active.value);
+    activate(list[(index + by + list.length) % list.length].id);
+  }
+}
+
+function moveTab(event: PointerEvent): void {
+  const list = tabs.value;
+  const from = tabIndex(dragTab);
+  if (!dragTab || from < 0) {
+    return;
+  }
+  let to = from;
+  for (let index = 0; index < list.length; index++) {
+    const tab = bounds(`terminal-tab-${list[index].id}`);
+    if (tab) {
+      const center = tab.x + tab.width / 2;
+      if (
+        (index < from && event.clientX < center) ||
+        (index > from && event.clientX > center)
+      ) {
+        to = index;
+        if (index < from) {
+          break;
+        }
+      }
+    }
+  }
+  if (from !== to) {
+    const reordered: Tab[] = [];
+    for (let index = 0; index < list.length; index++) {
+      let source = index;
+      if (index === to) {
+        source = from;
+      } else if (index >= from && index < to) {
+        source++;
+      } else if (index > to && index <= from) {
+        source--;
+      }
+      reordered.push(list[source]);
+    }
+    tabs.value = reordered;
+  }
+}
+
+function endTabDrag(): void {
+  dragTab = 0;
+}
+
+function title(tab: Tab): string {
+  const base = tab.manualTitle || "Terminal";
+  const mode = value("dynamic_title_mode");
+  if (!tab.title || mode === "ignore" || tab.manualTitle) {
+    return base;
+  }
+  if (mode === "prepend") {
+    return `${tab.title} — ${base}`;
+  }
+  if (mode === "append") {
+    return `${base} — ${tab.title}`;
+  }
+  return tab.title;
+}
+
+function windowTitle(): string {
+  const index = tabIndex(active.value);
+  return index < 0 ? "Terminal" : title(tabs.value[index]);
+}
+
+function frame(now: number): boolean {
+  time = now;
+  if (!initialized) {
+    initialized = true;
+    for (let index = 0; index < launch.tabs.length; index++) {
+      const spec = launch.tabs[index];
+      add(spec);
+    }
+    if (tabs.value.length) {
+      activate(tabs.value[0].id);
+    }
+    return true;
+  }
+  let changed = false;
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = tabs.value[index];
+    const state = terminalPoll(pool, tab.id);
+    if (!state) {
+      continue;
+    }
+    if (state.clipboard !== null) {
+      writeClipboard(state.clipboard);
+    }
+    if (state.status >= 0 && !tab.hold) {
+      closeTab(tab.id);
+      changed = true;
+    } else if (tab.title !== state.title || tab.status !== state.status) {
+      tab.title = state.title;
+      tab.status = state.status;
+      changed = true;
+    }
+  }
+  const pane = bounds("terminal-pane");
+  if (pane && active.value !== 0) {
+    const blink = Math.floor((now - lastInput) / 500) % 2 === 0;
+    const next = terminalFrame(pool, active.value, pane.width, pane.height, blink);
+    if (next !== image.value) {
+      image.value = next;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function copy(): void {
+  if (active.value) {
+    const text = terminalSelection(pool, active.value);
+    if (text) {
+      primary = text;
+      writeClipboard(text);
+    }
+  }
+}
+
+function paste(usePrimary: boolean): void {
+  if (active.value) {
+    const text = usePrimary && primary ? primary : readClipboard();
+    if (text) {
+      terminalPaste(pool, active.value, text);
+      lastInput = time;
+    }
+  }
+}
+
+function setZoom(next: number): void {
+  zoom.value = next;
+  const config = profile(next);
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = tabs.value[index];
+    terminalProfile(pool, tab.id, config);
+  }
+}
+
+function beginDialog(id: string): void {
+  const setting = findSetting(id);
+  input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
+  message.value = "";
+  dialog.value = id;
+  focus(id === "about" ? "terminal-dialog-close" : "terminal-dialog-input");
+}
+
+function closeDialog(): void {
+  dialog.value = "";
+  focus("terminal-pane");
+}
+
+function search(direction: number, text: string): void {
+  if (active.value && text) {
+    query.value = text;
+    if (terminalFind(pool, active.value, text, direction)) {
+      closeDialog();
+    } else {
+      if (!dialog.value) {
+        beginDialog("find");
+      }
+      message.value = "No matching text.";
+    }
+  }
+}
+
+function applySetting(): void {
+  const id = dialog.value;
+  if (id === "find") {
+    search(1, input.value);
+    return;
+  }
+  if (id === "about") {
+    closeDialog();
+    return;
+  }
+  const entry = findSetting(id);
+  if (!entry) {
+    return;
+  }
+  const text = trim(input.value);
+  if (!validate(entry, text)) {
+    message.value = entry.hint ?? "Enter a valid value.";
+    return;
+  }
+  const next = profile(zoom.value, id, text);
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = tabs.value[index];
+    if (!terminalProfile(pool, tab.id, next)) {
+      message.value = "Could not load that font.";
+      return;
+    }
+  }
+  if (!save(id, text)) {
+    const previous = profile(zoom.value);
+    for (let index = 0; index < tabs.value.length; index++) {
+      terminalProfile(pool, tabs.value[index].id, previous);
+    }
+    message.value = "Could not write the Terminal configuration.";
+    return;
+  }
+  revision.value++;
+  closeDialog();
+}
+
+const newTab: MenuItem = { id: "new", label: "New Tab    Ctrl+Shift+T" };
+const close: MenuItem = { id: "close", label: "Close Tab    Ctrl+Shift+W" };
+const copyItem: MenuItem = { id: "copy", label: "Copy    Ctrl+Shift+C" };
+const pasteItem: MenuItem = { id: "paste", label: "Paste    Ctrl+Shift+V" };
+const selectAll: MenuItem = { id: "select-all", label: "Select All    Ctrl+Shift+A" };
+const find: MenuItem = { id: "find", label: "Find    Ctrl+Shift+F" };
+const separator: MenuItem = { id: "separator", label: "", kind: "separator" };
+
+function profileItems(): MenuItem[] {
+  const items: MenuItem[] = [newTab, pasteItem, separator];
+  for (let index = 0; index < settings.length; index++) {
+    const entry = settings[index];
+    items.push({ id: entry.key, label: `${entry.label}…` });
+  }
+  return items;
+}
+
+const groups = [
+  {
+    id: "file",
+    label: "File",
+    items: [newTab, close, separator, { id: "quit", label: "Quit    Ctrl+Shift+Q" }]
+  },
+  {
+    id: "edit",
+    label: "Edit",
+    items: [
+      copyItem,
+      pasteItem,
+      selectAll,
+      separator,
+      find,
+      { id: "next-match", label: "Find Next    Ctrl+Shift+G" },
+      { id: "previous-match", label: "Find Previous    Ctrl+Shift+B" }
+    ]
+  },
+  {
+    id: "view",
+    label: "View",
+    items: [
+      { id: "zoom-in", label: "Zoom In    Ctrl++" },
+      { id: "zoom-out", label: "Zoom Out    Ctrl+-" },
+      { id: "zoom-reset", label: "Normal Size    Ctrl+0" }
+    ]
+  },
+  {
+    id: "terminal",
+    label: "Terminal",
+    items: profileItems()
+  },
+  {
+    id: "tabs",
+    label: "Tabs",
+    items: [
+      newTab,
+      close,
+      separator,
+      { id: "next-tab", label: "Next Tab    Ctrl+Tab" },
+      { id: "previous-tab", label: "Previous Tab    Ctrl+Shift+Tab" }
+    ]
+  },
+  { id: "help", label: "Help", items: [{ id: "about", label: "About Terminal" }] }
+];
+
+function command(id: string): void {
+  menu.value = "";
+  context.value = false;
+  focus("terminal-pane");
+  if (id === "new") {
+    add(defaultTab(active.value ? terminalDirectory(pool, active.value) : ""));
+    return;
+  }
+  if (id === "close") {
+    closeTab(active.value);
+    return;
+  }
+  if (id === "quit") {
+    quit();
+    return;
+  }
+  if (id === "copy") {
+    copy();
+    return;
+  }
+  if (id === "paste") {
+    paste(false);
+    return;
+  }
+  if (id === "primary") {
+    paste(true);
+    return;
+  }
+  if (id === "select-all") {
+    if (active.value) {
+      terminalPointer(pool, active.value, 0, 0, 3, 0, 0);
+      primary = terminalSelection(pool, active.value);
+    }
+    return;
+  }
+  if (id === "next-match") {
+    search(1, query.value);
+    return;
+  }
+  if (id === "previous-match") {
+    search(-1, query.value);
+    return;
+  }
+  if (id === "next-tab") {
+    cycle(1);
+    return;
+  }
+  if (id === "previous-tab") {
+    cycle(-1);
+    return;
+  }
+  if (id === "zoom-in") {
+    setZoom(Math.min(64, zoom.value + 1));
+    return;
+  }
+  if (id === "zoom-out") {
+    setZoom(Math.max(-64, zoom.value - 1));
+    return;
+  }
+  if (id === "zoom-reset") {
+    setZoom(0);
+    return;
+  }
+  beginDialog(id);
+}
+
+function mods(event: KeyEvent | PointerEvent | WheelEvent): number {
+  return (event.shiftKey ? 1 : 0) + (event.altKey ? 2 : 0) + (event.ctrlKey ? 4 : 0);
+}
+
+function openMenu(id: string): boolean {
+  if (!launch.menubar) {
+    return false;
+  }
+  menu.value = id;
+  for (let i = 0; i < groups.length; i++) {
+    const group = groups[i];
+    if (group.id === id && group.items.length) {
+      focus(`terminal-menu-${id}-item-${group.items[0].id}`);
+      break;
+    }
+  }
+  return true;
+}
+
+function key(event: KeyEvent): boolean {
+  if (dialog.value || context.value || menu.value) {
+    return false;
+  }
+  const name = lowerAscii(event.key);
+  let action = "";
+  if (event.ctrlKey && event.shiftKey && !event.altKey) {
+    const shortcuts: Record<string, string> = {
+      t: "new",
+      w: "close",
+      q: "quit",
+      c: "copy",
+      v: "paste",
+      a: "select-all",
+      f: "find",
+      g: "next-match",
+      b: "previous-match"
+    };
+    action = shortcuts[name] ?? "";
+  }
+  if (event.ctrlKey && !event.altKey) {
+    if (name === "tab" || name === "pageup" || name === "pagedown") {
+      action =
+        name === "pageup" || (name === "tab" && event.shiftKey)
+          ? "previous-tab"
+          : "next-tab";
+    } else if (name === "+" || name === "=") {
+      action = "zoom-in";
+    } else if (name === "-") {
+      action = "zoom-out";
+    } else if (name === "0") {
+      action = "zoom-reset";
+    } else if (name === "insert" && !event.shiftKey) {
+      action = "copy";
+    }
+  }
+  if (name === "insert" && event.shiftKey && !event.ctrlKey && !event.altKey) {
+    action = "paste";
+  }
+  if (action) {
+    command(action);
+    return true;
+  }
+  if (event.altKey && !event.ctrlKey && !event.shiftKey) {
+    const number = "12345678".indexOf(name);
+    if (name.length === 1 && number >= 0 && number < tabs.value.length) {
+      activate(tabs.value[number].id);
+      return true;
+    }
+    if (value("disable_menu_mnemonics") !== "true") {
+      const mnemonics: Record<string, string> = {
+        f: "file",
+        e: "edit",
+        v: "view",
+        t: "terminal",
+        a: "tabs",
+        h: "help"
+      };
+      const group = mnemonics[name];
+      if (group) {
+        return openMenu(group);
+      }
+    }
+  }
+  if (name === "f10" && !mods(event) && value("disable_menu_shortcut") !== "true") {
+    return openMenu("file");
+  }
+  if (name === "f1" && !mods(event) && value("disable_help_shortcut") !== "true") {
+    command("about");
+    return true;
+  }
+  if (!active.value) {
+    return false;
+  }
+  if (
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    (name === "pageup" || name === "pagedown")
+  ) {
+    terminalScroll(pool, active.value, name === "pageup" ? 1 : -1, true);
+    return true;
+  }
+  const choice =
+    name === "backspace"
+      ? value("backspace_binding")
+      : name === "delete"
+        ? value("delete_binding")
+        : "auto";
+  const changed = terminalKey(
+    pool,
+    active.value,
+    event.key,
+    mods(event),
+    choice === "control-h"
+      ? 1
+      : choice === "ascii-delete"
+        ? 2
+        : choice === "escape-sequence"
+          ? 3
+          : 0
+  );
+  if (changed) {
+    lastInput = time;
+  }
+  return changed;
+}
+
+function point(
+  event: PointerEvent | WheelEvent,
+  mode: number,
+  button: number
+): boolean {
+  const pane = bounds("terminal-pane");
+  return (
+    !!pane &&
+    !!active.value &&
+    terminalPointer(
+      pool,
+      active.value,
+      event.clientX - pane.x,
+      event.clientY - pane.y,
+      mode,
+      button,
+      mods(event)
+    )
+  );
+}
+
+function pointerDown(event: PointerEvent): void {
+  focus("terminal-pane");
+  const reported = point(event, 0, event.button + 1);
+  if (event.button === 0) {
+    pointerHeld = !reported;
+  } else if (event.button === 1 && !reported) {
+    paste(true);
+  }
+}
+
+function pointerMove(event: PointerEvent): boolean {
+  const reported = point(event, 1, 0);
+  return reported || pointerHeld;
+}
+
+function pointerUp(event: PointerEvent): void {
+  point(event, 2, event.button + 1);
+  if (pointerHeld && event.button === 0) {
+    const selected = terminalSelection(pool, active.value);
+    const nearby =
+      Math.abs(event.clientX - clickX) < 5 && Math.abs(event.clientY - clickY) < 5;
+    if (selected) {
+      clickCount = 0;
+    } else {
+      clickCount =
+        nearby && time - clickTime <= 350 && clickSession === active.value
+          ? clickCount + 1
+          : 1;
+      clickTime = time;
+      clickX = event.clientX;
+      clickY = event.clientY;
+      clickSession = active.value;
+      if (clickCount === 2 || clickCount === 3) {
+        point(event, clickCount + 4, 1);
+      }
+    }
+  }
+  pointerHeld = false;
+  if (event.button === 0 && active.value) {
+    const selected = terminalSelection(pool, active.value);
+    if (selected) {
+      primary = selected;
+    }
+  }
+}
+
+function wheel(event: WheelEvent): boolean {
+  if (active.value && event.deltaY) {
+    const up = event.deltaY < 0;
+    if (!point(event, 5, up ? 4 : 5)) {
+      terminalScroll(pool, active.value, up ? 3 : -3);
+    }
+  }
+  return true;
+}
+
+function openContext(event: PointerEvent): boolean {
+  if (!active.value) {
+    return false;
+  }
+  if (!event.shiftKey && terminalSelection(pool, active.value)) {
+    copy();
+    point(event, 4, 3);
+  } else if (!point(event, 0, 3)) {
+    contextPosition.value = { x: event.clientX, y: event.clientY };
+    context.value = true;
+    focus("terminal-context-copy");
+  } else {
+    point(event, 2, 3);
+  }
+  return true;
+}
+
+function settingTitle(entry: Setting | undefined): string {
+  return dialog.value === "find"
+    ? "Find"
+    : dialog.value === "about"
+      ? "About Terminal"
+      : entry
+        ? entry.label
+        : "Settings";
+}
+
+function terminalDialog() {
+  const entry = findSetting(dialog.value);
+  return (
+    <Dialog
+      id="terminal-dialog"
+      open={() => dialog.value !== ""}
+      label={() => settingTitle(entry)}
+      width={() => 380}
+      onCancel={closeDialog}
+    >
+      <DialogBody>
+        <h2 className="mui-h6">{settingTitle(entry)}</h2>
+        {dialog.value === "about" ? (
+          <p>Kryon Terminal for Ziran</p>
+        ) : (
+          <div className="mui-form-control">
+            <label for="terminal-dialog-input">
+              {dialog.value === "find" ? "Find text" : entry ? entry.label : "Value"}
+            </label>
+            <input
+              id="terminal-dialog-input"
+              value={input.value}
+              placeholder={entry ? (entry.hint ?? "") : ""}
+              onInput={(text: string) => {
+                input.value = text;
+              }}
+              onKeyDown={(event: KeyEvent) => {
+                if (event.key === "Enter") {
+                  applySetting();
+                  return true;
+                }
+                return false;
+              }}
+            />
+            <p when={message.value !== ""} className="terminal-error" role="status">
+              {message.value}
+            </p>
+          </div>
+        )}
+      </DialogBody>
+      <DialogActions>
+        <button id="terminal-dialog-close" className="mui-text" onClick={closeDialog}>
+          {dialog.value === "about" ? "Close" : "Cancel"}
+        </button>
+        <button
+          when={dialog.value !== "about"}
+          className="mui-filled"
+          onClick={applySetting}
+        >
+          {dialog.value === "find" ? "Find" : "Save"}
+        </button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+const contextItems = [
+  copyItem,
+  pasteItem,
+  { id: "primary", label: "Paste Primary Selection" },
+  selectAll,
+  find,
+  newTab
+];
+
+function showTabs(): boolean {
+  return (
+    launch.toolbar &&
+    (tabs.value.length > 1 ||
+      (revision.value >= 0 && value("always_show_tabs") === "true"))
+  );
+}
+
+function paneStyle(): string {
+  const top = (launch.menubar ? 33 : 0) + (showTabs() ? 32 : 0);
+  return `top:${top}px;height:${Math.max(1, viewport().height - top)}px`;
+}
+
+function imageStyle(): string {
+  const top = (launch.menubar ? 33 : 0) + (showTabs() ? 32 : 0);
+  const size = viewport();
+  return `width:${Math.max(1, size.width)}px;height:${Math.max(1, size.height - top)}px`;
+}
+
+export default (
+  <window
+    title={windowTitle()}
+    w={launch.width}
+    h={launch.dropdown ? Math.min(launch.height, 420) : launch.height}
+    bg="#101010"
+  >
+    <main
+      className="mui mui-dark terminal-app"
+      style={`height:${viewport().height}px`}
+      onKeyDown={key}
+      onFrame={frame}
+    >
+      <header
+        className="terminal-menubar"
+        when={launch.menubar}
+        aria-label="Terminal menu"
+      >
+        {groups.map((group) => (
+          <Menu
+            id={`terminal-menu-${group.id}`}
+            label={() => group.label}
+            items={() => group.items}
+            open={() => menu.value === group.id}
+            onOpenChange={(open: boolean) => {
+              if (open || menu.value === group.id) {
+                menu.value = open ? group.id : "";
+              }
+            }}
+            onSelect={command}
+            triggerClassName="terminal-menu-trigger"
+            width={group.id === "terminal" ? 276 : 248}
+            maxHeight={() => 440}
+          />
+        ))}
+      </header>
+      <div
+        className="terminal-tabs"
+        when={showTabs()}
+        role="tablist"
+        aria-label="Terminal tabs"
+      >
+        {tabs.value.map((tab) => (
+          <div
+            className={tab.id === active.value ? "terminal-tab active" : "terminal-tab"}
+            key={tab.id}
+          >
+            <button
+              id={`terminal-tab-${tab.id}`}
+              role="tab"
+              aria-selected={tab.id === active.value}
+              aria-controls="terminal-pane"
+              onClick={() => {
+                activate(tab.id);
+              }}
+              pointerMiddle={true}
+              onPointerDown={(event: PointerEvent) => {
+                if (event.button === 1 && value("middle_click_closes_tab") === "true") {
+                  closeTab(tab.id);
+                } else if (event.button === 0) {
+                  activate(tab.id);
+                  dragTab = tab.id;
+                }
+              }}
+              onPointerMove={moveTab}
+              onPointerUp={endTabDrag}
+              onPointerCancel={endTabDrag}
+            >
+              {title(tab)}
+            </button>
+            <button
+              className="terminal-tab-close"
+              aria-label={`Close ${title(tab)}`}
+              onClick={() => {
+                closeTab(tab.id);
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <button
+          className="terminal-tab-new"
+          aria-label="New tab"
+          onClick={() => {
+            command("new");
+          }}
+        >
+          +
+        </button>
+      </div>
+      <div
+        id="terminal-pane"
+        className="terminal-pane"
+        style={paneStyle()}
+        role="tabpanel"
+        aria-label="Terminal output"
+        tabIndex={0}
+        pointerMiddle={true}
+        onPointerDown={pointerDown}
+        onPointerMove={pointerMove}
+        onPointerUp={pointerUp}
+        onPointerCancel={pointerUp}
+        onWheel={wheel}
+        onContextMenu={openContext}
+      >
+        <img
+          className="terminal-image"
+          style={imageStyle()}
+          src={terminalImage(image.value)}
+          when={image.value > 0}
+          alt=""
+        />
+        <p className="terminal-notice" when={notice.value !== ""} role="status">
+          {notice.value}
+        </p>
+      </div>
+      <Popover
+        id="terminal-context"
+        open={() => context.value}
+        position={() => contextPosition.value}
+        onClose={() => {
+          context.value = false;
+          focus("terminal-pane");
+        }}
+        width={245}
+        className="mui-menu"
+      >
+        <div role="menu" aria-label="Terminal actions">
+          {contextItems.map((item) => (
+            <button
+              id={`terminal-context-${item.id}`}
+              role="menuitem"
+              className="mui-menu-item"
+              onClick={() => {
+                command(item.id);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </Popover>
+      {terminalDialog()}
+    </main>
+  </window>
+);

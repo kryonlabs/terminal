@@ -1,0 +1,408 @@
+import { trim } from "ziran/text/ascii";
+import { readConfig, writeConfig } from "ziran/terminal/terminal";
+import { argv, env } from "ziran/process/process";
+
+export interface Setting {
+  key: string;
+  label: string;
+  initial: string;
+  hint?: string;
+}
+
+export const settings: Setting[] = [
+  { key: "shell", label: "Shell", initial: env("SHELL") || "/bin/sh" },
+  { key: "working_directory", label: "Working directory", initial: "" },
+  { key: "command", label: "Startup command", initial: "" },
+  {
+    key: "terminal_font",
+    label: "Terminal font",
+    initial: "monospace",
+    hint: "Font family or absolute font file path"
+  },
+  { key: "font_size", label: "Font size", initial: "16", hint: "8–72 pixels" },
+  {
+    key: "scrollback",
+    label: "Scrollback",
+    initial: "5000",
+    hint: "Number of lines to retain, up to 100000"
+  },
+  { key: "terminal_foreground", label: "Foreground color", initial: "#f2f2f2" },
+  { key: "terminal_background", label: "Background color", initial: "#101010" },
+  { key: "terminal_cursor", label: "Cursor color", initial: "#f2f2f2" },
+  {
+    key: "terminal_selection_foreground",
+    label: "Selection foreground",
+    initial: "#101010"
+  },
+  {
+    key: "terminal_selection_background",
+    label: "Selection background",
+    initial: "#5a8fd8"
+  },
+  {
+    key: "cursor_style",
+    label: "Cursor style",
+    initial: "block",
+    hint: "block, underline or bar"
+  },
+  {
+    key: "dynamic_title_mode",
+    label: "Dynamic title mode",
+    initial: "replace",
+    hint: "replace, prepend, append or ignore"
+  },
+  {
+    key: "backspace_binding",
+    label: "Backspace key",
+    initial: "auto",
+    hint: "auto, control-h, ascii-delete or escape-sequence"
+  },
+  {
+    key: "delete_binding",
+    label: "Delete key",
+    initial: "auto",
+    hint: "auto, control-h, ascii-delete or escape-sequence"
+  },
+  { key: "allow_bold", label: "Allow bold text", initial: "true" },
+  { key: "always_show_tabs", label: "Always show tabs", initial: "false" },
+  { key: "middle_click_closes_tab", label: "Middle click closes tab", initial: "true" },
+  {
+    key: "disable_menu_mnemonics",
+    label: "Disable menu access keys",
+    initial: "false"
+  },
+  {
+    key: "disable_menu_shortcut",
+    label: "Disable F10 menu shortcut",
+    initial: "false"
+  },
+  { key: "disable_help_shortcut", label: "Disable F1 help shortcut", initial: "false" }
+];
+
+export interface LaunchTab {
+  shell: string;
+  cwd: string;
+  command: string;
+  title: string;
+  hold: boolean;
+}
+
+export interface Launch {
+  tabs: LaunchTab[];
+  menubar: boolean;
+  toolbar: boolean;
+  width: number;
+  height: number;
+  dropdown: boolean;
+}
+
+const overrides: Record<string, string> = {};
+const configured: Record<string, string> = {};
+
+function decode(text: string): string {
+  let result = "";
+  for (let i = 0; i < text.length; i++) {
+    let character = text.charAt(i);
+    if (character === "\\" && i + 1 < text.length) {
+      character = text.charAt(++i);
+      if (character === "t") {
+        character = "\t";
+      }
+      if (character === "n") {
+        character = "\n";
+      }
+      if (character === "r") {
+        character = "\r";
+      }
+    }
+    result += character;
+  }
+  return result;
+}
+
+function encode(text: string): string {
+  let result = "";
+  for (let i = 0; i < text.length; i++) {
+    const character = text.charAt(i);
+    if (character === "\\") {
+      result += "\\\\";
+    } else if (character === "\t") {
+      result += "\\t";
+    } else if (character === "\n") {
+      result += "\\n";
+    } else if (character === "\r") {
+      result += "\\r";
+    } else {
+      result += character;
+    }
+  }
+  return result;
+}
+
+function configLines(text: string): string[] {
+  const lines: string[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charAt(i) === "\n") {
+      lines.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (start < text.length) {
+    lines.push(text.slice(start));
+  }
+  return lines;
+}
+
+function loadConfig(): void {
+  const lines = configLines(readConfig() ?? "");
+  for (let i = 0; i < lines.length; i++) {
+    const line = trim(lines[i]);
+    const separator = line.indexOf("=");
+    if (separator < 1 || line.charAt(0) === "#") {
+      continue;
+    }
+    const key = trim(line.slice(0, separator));
+    const entry = findSetting(key);
+    const text = decode(trim(line.slice(separator + 1)));
+    if (entry && validate(entry, text)) {
+      configured[key] = text;
+    }
+  }
+}
+
+export function findSetting(key: string): Setting | undefined {
+  for (let i = 0; i < settings.length; i++) {
+    if (settings[i].key === key) {
+      return settings[i];
+    }
+  }
+  return undefined;
+}
+
+export function value(key: string): string {
+  const entry = findSetting(key);
+  return entry ? (overrides[key] ?? configured[key] ?? entry.initial) : "";
+}
+
+export function lowerAscii(text: string): string {
+  let result = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    result +=
+      code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : text.charAt(i);
+  }
+  return result;
+}
+
+export function save(key: string, text: string): boolean {
+  const contents = readConfig();
+  if (contents === null) {
+    return false;
+  }
+  const lines = configLines(contents);
+  const replacement = `${key}=${encode(text)}\n`;
+  let output = "";
+  let replaced = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const separator = line.indexOf("=");
+    if (separator > 0 && trim(line.slice(0, separator)) === key) {
+      if (!replaced) {
+        output += replacement;
+      }
+      replaced = true;
+    } else {
+      output += line + "\n";
+    }
+  }
+  if (!replaced) {
+    output += replacement;
+  }
+  if (!writeConfig(output)) {
+    return false;
+  }
+  configured[key] = text;
+  overrides[key] = text;
+  return true;
+}
+
+function color(text: string): number {
+  if (text.length !== 7 || text.charAt(0) !== "#") {
+    return -1;
+  }
+  let result = 0;
+  for (let i = 1; i < text.length; i++) {
+    const digit = "0123456789abcdef".indexOf(lowerAscii(text.charAt(i)));
+    if (digit < 0) {
+      return -1;
+    }
+    result = result * 16 + digit;
+  }
+  return result;
+}
+
+export function validate(entry: Setting, text: string): boolean {
+  if (entry.initial.charAt(0) === "#") {
+    return color(text) >= 0;
+  }
+  if (entry.key === "font_size" || entry.key === "scrollback") {
+    const n = Number(text);
+    return (
+      text !== "" &&
+      Math.floor(n) === n &&
+      (entry.key === "font_size" ? n >= 8 && n <= 72 : n >= 0 && n <= 100000)
+    );
+  }
+  if (entry.initial === "true" || entry.initial === "false") {
+    return text === "true" || text === "false";
+  }
+  if (entry.key === "cursor_style") {
+    return text === "block" || text === "underline" || text === "bar";
+  }
+  if (entry.key === "dynamic_title_mode") {
+    return (
+      text === "replace" || text === "prepend" || text === "append" || text === "ignore"
+    );
+  }
+  if (entry.key === "backspace_binding" || entry.key === "delete_binding") {
+    return (
+      text === "auto" ||
+      text === "control-h" ||
+      text === "ascii-delete" ||
+      text === "escape-sequence"
+    );
+  }
+  return entry.key === "working_directory" || entry.key === "command" || text !== "";
+}
+
+export function profile(zoom: number, changedKey = "", changedValue = "") {
+  function get(key: string): string {
+    return key === changedKey ? changedValue : value(key);
+  }
+  const shape = get("cursor_style");
+  return {
+    font: get("terminal_font"),
+    size: Math.max(8, Math.min(72, Number(get("font_size")) + zoom)),
+    history: Number(get("scrollback")),
+    foreground: color(get("terminal_foreground")),
+    background: color(get("terminal_background")),
+    cursor: color(get("terminal_cursor")),
+    selectionForeground: color(get("terminal_selection_foreground")),
+    selectionBackground: color(get("terminal_selection_background")),
+    cursorShape: shape === "underline" ? 2 : shape === "bar" ? 3 : 1,
+    allowBold: get("allow_bold") === "true"
+  };
+}
+
+export function defaultTab(cwd: string): LaunchTab {
+  return {
+    shell: value("shell"),
+    cwd: cwd || value("working_directory"),
+    command: value("command"),
+    title: "",
+    hold: false
+  };
+}
+
+function shellQuote(word: string): string {
+  let result = "'";
+  for (let i = 0; i < word.length; i++) {
+    const character = word.charAt(i);
+    result += character === "'" ? "'\\''" : character;
+  }
+  return result + "'";
+}
+
+function configKey(flag: string): string {
+  let key = "";
+  for (let i = 2; i < flag.length; i++) {
+    key += flag.charAt(i) === "-" ? "_" : flag.charAt(i);
+  }
+  return key;
+}
+
+export function launchOptions(): Launch {
+  loadConfig();
+  let tab = defaultTab("");
+  const launch: Launch = {
+    tabs: [tab],
+    menubar: true,
+    toolbar: true,
+    width: 900,
+    height: 580,
+    dropdown: false
+  };
+  const args = argv();
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i];
+    const separator = arg.indexOf("=");
+    const flag = separator < 0 ? arg : arg.slice(0, separator);
+    if (flag === "--tab" || flag === "--window") {
+      tab = defaultTab("");
+      launch.tabs.push(tab);
+      continue;
+    }
+    if (flag === "-x" || flag === "--execute") {
+      let command = "";
+      for (let n = i + 1; n < args.length; n++) {
+        command += (n > i + 1 ? " " : "") + shellQuote(args[n]);
+      }
+      tab.command = command;
+      break;
+    }
+    if (flag === "--drop-down") {
+      launch.dropdown = true;
+      continue;
+    }
+    if (flag === "--hold" || flag === "-H") {
+      tab.hold = true;
+      continue;
+    }
+    if (flag === "--hide-menubar" || flag === "--show-menubar") {
+      launch.menubar = flag === "--show-menubar";
+      continue;
+    }
+    if (flag === "--hide-toolbar" || flag === "--show-toolbar") {
+      launch.toolbar = flag === "--show-toolbar";
+      continue;
+    }
+    const setting = configKey(flag);
+    const entry = findSetting(setting);
+    if (
+      entry ||
+      flag === "--default-working-directory" ||
+      flag === "--title" ||
+      flag === "-T" ||
+      flag === "--command" ||
+      flag === "-e" ||
+      flag === "--geometry"
+    ) {
+      const text = separator < 0 ? (args[++i] ?? "") : arg.slice(separator + 1);
+      if (flag === "--shell") {
+        tab.shell = text;
+      } else if (
+        flag === "--working-directory" ||
+        flag === "--default-working-directory"
+      ) {
+        tab.cwd = text;
+      } else if (flag === "--title" || flag === "-T") {
+        tab.title = text;
+      } else if (flag === "--command" || flag === "-e") {
+        tab.command = text;
+      } else if (flag === "--geometry") {
+        const times = text.indexOf("x");
+        const columns = times > 0 ? Number(text.slice(0, times)) : 0;
+        const rows = times > 0 ? Number(text.slice(times + 1)) : 0;
+        const size = Number(value("font_size"));
+        if (columns > 0 && rows > 0) {
+          launch.width = Math.min(4096, columns * Math.ceil(size * 0.6) + 12);
+          launch.height = Math.min(4096, rows * Math.ceil(size * 1.2) + 42);
+        }
+      } else if (entry && validate(entry, text)) {
+        overrides[setting] = text;
+      }
+    }
+  }
+  return launch;
+}
