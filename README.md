@@ -11,18 +11,13 @@ The Linux native build needs libvterm 0.3.3 or newer, PangoCairo and Fontconfig
 with their development headers and `pkg-config` metadata. Set `BUILD_DIR`
 to select another build directory.
 
-During the initial package publication, run these commands in
-`apps/kryon/terminal` to build against the pinned Terminal and Clipboard
-sources in the parent checkout.
+Restore the locked packages from the app directory, then build from the
+Ziran root.
 
 ```sh
-../../../ziran link ziran/terminal ../../../modules/terminal
-../../../ziran link ziran/clipboard ../../../modules/clipboard
+(cd apps/kryon/terminal && ../../../ziran install)
+make -C apps/kryon/terminal
 ```
-
-The development lock contains a local Terminal entry. Once the app lock pins
-both published packages, restore them with `../../../ziran install`.
-Then build from the Ziran root with `make -C apps/kryon/terminal`.
 
 ```sh
 make -C apps/kryon/terminal check
