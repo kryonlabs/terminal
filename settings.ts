@@ -29,6 +29,18 @@ export const settings: Setting[] = [
   { key: "unlimited_scrollback", label: "Unlimited scrollback", initial: "false" },
   { key: "terminal_foreground", label: "Foreground color", initial: "#f2f2f2" },
   { key: "terminal_background", label: "Background color", initial: "#101010" },
+  {
+    key: "background_image",
+    label: "Background image",
+    initial: "",
+    hint: "Enter an image path or leave blank to clear it"
+  },
+  {
+    key: "background_opacity",
+    label: "Background opacity",
+    initial: "100",
+    hint: "Enter a percentage from 0 to 100"
+  },
   { key: "terminal_cursor", label: "Cursor color", initial: "#f2f2f2" },
   {
     key: "terminal_selection_foreground",
@@ -270,6 +282,15 @@ export function validate(entry: Setting, text: string): boolean {
   }
   if (entry.key === "ambiguous_width_wide") {
     return text === "narrow" || text === "wide";
+  }
+  if (entry.key === "background_image") {
+    return true;
+  }
+  if (entry.key === "background_opacity") {
+    const opacity = Number(text);
+    return (
+      text !== "" && Math.floor(opacity) === opacity && opacity >= 0 && opacity <= 100
+    );
   }
   if (entry.key === "dynamic_title_mode") {
     return (

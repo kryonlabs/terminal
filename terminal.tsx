@@ -8,6 +8,8 @@ import {
 import { exit, poll, spawn } from "ziran/process/process";
 import {
   create as terminalCreate,
+  loadBackdrop,
+  setBackdrop,
   open as terminalOpen,
   close as terminalClose,
   profile as terminalProfile,
@@ -24,6 +26,7 @@ import {
   key as terminalKey,
   image as terminalImage
 } from "ziran/terminal/terminal";
+import type { Backdrop } from "ziran/terminal/terminal";
 import { Dialog, DialogActions, DialogBody } from "ziran/ui/dialog";
 import { Popover } from "ziran/ui/popover";
 import { Menu } from "ziran/mui/menu";
@@ -86,6 +89,7 @@ const zoom = signal(0);
 let time = 0;
 let lastInput = 0;
 let primary = "";
+let backdrop: Backdrop | null = null;
 let pointerHeld = false;
 let linkPressed = false;
 let openers: number[] = [];
@@ -273,6 +277,14 @@ function frame(now: number): boolean {
   }
   if (!initialized) {
     initialized = true;
+    const backgroundPath = value("background_image");
+    if (backgroundPath) {
+      backdrop = loadBackdrop(backgroundPath);
+      if (backdrop === null) {
+        notice.value = "Could not load the background image.";
+      }
+    }
+    setBackdrop(pool, backdrop, Number(value("background_opacity")));
     let activeId = 0;
     if (launch.restore) {
       const restored = loadTabs();
@@ -414,6 +426,24 @@ function applySetting(): void {
   const text = trim(input.value);
   if (!validate(entry, text)) {
     message.value = entry.hint ?? "Enter a valid value.";
+    return;
+  }
+  if (id === "background_image" || id === "background_opacity") {
+    let next = backdrop;
+    if (id === "background_image") {
+      next = text ? loadBackdrop(text) : null;
+      if (text && next === null) {
+        message.value = "Could not load the background image.";
+        return;
+      }
+    }
+    if (!save(id, text)) {
+      message.value = "Could not write the Terminal configuration.";
+      return;
+    }
+    backdrop = next;
+    setBackdrop(pool, backdrop, Number(value("background_opacity")));
+    closeDialog();
     return;
   }
   const next = profile(zoom.value, id, text);

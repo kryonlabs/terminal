@@ -96,3 +96,9 @@
 .terminal-error {
   color: #ffb4ab;
 }
+
+#terminal-dialog {
+  background: var(--mui-surface-raised);
+  color: var(--mui-text);
+  border-color: var(--mui-divider);
+}
