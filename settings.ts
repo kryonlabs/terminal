@@ -83,6 +83,7 @@ export const settings: Setting[] = [
     initial: "narrow",
     hint: "narrow or wide"
   },
+  { key: "auto_hide_mouse", label: "Auto-hide mouse", initial: "false" },
   { key: "always_show_tabs", label: "Always show tabs", initial: "false" },
   { key: "middle_click_closes_tab", label: "Middle click closes tab", initial: "true" },
   {
@@ -114,6 +115,9 @@ export interface Launch {
   width: number;
   height: number;
   dropdown: boolean;
+  borders: boolean;
+  maximize: boolean;
+  fullscreen: boolean;
 }
 
 const overrides: Record<string, string> = {};
@@ -365,7 +369,10 @@ export function launchOptions(): Launch {
     toolbar: true,
     width: 900,
     height: 580,
-    dropdown: false
+    dropdown: false,
+    borders: true,
+    maximize: false,
+    fullscreen: false
   };
   const args = argv();
   for (let i = 1; i < args.length; i++) {
@@ -389,6 +396,21 @@ export function launchOptions(): Launch {
     }
     if (flag === "--drop-down") {
       launch.dropdown = true;
+      launch.borders = false;
+      launch.menubar = false;
+      launch.toolbar = false;
+      continue;
+    }
+    if (flag === "--hide-borders" || flag === "--show-borders") {
+      launch.borders = flag === "--show-borders";
+      continue;
+    }
+    if (flag === "--maximize") {
+      launch.maximize = true;
+      continue;
+    }
+    if (flag === "--fullscreen") {
+      launch.fullscreen = true;
       continue;
     }
     if (flag === "--hold" || flag === "-H") {

@@ -45,8 +45,13 @@ Shift+right-click opens the terminal context menu with a selection active.
 Ctrl-click or Alt-click opens an OSC 8 link, printed HTTP URL or email
 address. Right-click a link to open it or copy its address.
 
-The Linux port still needs the legacy window placement and decoration options
-and automatic pointer hiding.
+`--drop-down` opens an undecorated window above other windows, without the
+menubar or tab bar, across the top of the active monitor at 45 percent of its
+height, from 280 to 720 pixels. `--maximize`, `--fullscreen` and
+`--hide-borders` set the initial window state. With Auto-hide mouse enabled in
+the Terminal menu, typing in the terminal hides the pointer until it moves or a
+button is pressed. Closing the window saves the session as Ctrl+Shift+Q does
+and stops every tab's shell before Terminal exits.
 
 | Shortcut | Action |
 | --- | --- |

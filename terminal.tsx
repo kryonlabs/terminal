@@ -1,4 +1,4 @@
-import { bounds, focus, signal, viewport } from "ziran";
+import { bounds, focus, monitorBounds, setWindowBounds, signal, viewport } from "ziran";
 import type { KeyEvent, PointerEvent, WheelEvent } from "ziran";
 import { trim } from "ziran/text/ascii";
 import {
@@ -86,6 +86,7 @@ const query = signal("");
 const notice = signal("");
 const revision = signal(0);
 const zoom = signal(0);
+const mouseHidden = signal(false);
 let time = 0;
 let lastInput = 0;
 let primary = "";
@@ -100,6 +101,8 @@ let clickY = 0;
 let clickSession = 0;
 let dragTab = 0;
 let initialized = false;
+let pointerInside = false;
+let closing = false;
 
 function activate(id: number): void {
   menu.value = "";
@@ -137,7 +140,8 @@ function add(spec: LaunchTab, restoreOffset = 0): number {
   return id;
 }
 
-function quit(): void {
+function shutdown(): void {
+  closing = true;
   if (launch.restore && tabs.value.length) {
     const records: SavedTab[] = [];
     for (let index = 0; index < tabs.value.length; index++) {
@@ -157,7 +161,31 @@ function quit(): void {
     const tab = tabs.value[index];
     terminalClose(pool, tab.id);
   }
+  tabs.value = [];
+}
+
+function quit(): void {
+  shutdown();
   exit(0);
+}
+
+function placeDropDown(): void {
+  const monitor = monitorBounds();
+  if (!monitor) {
+    return;
+  }
+  const height =
+    monitor.height > 0
+      ? Math.min(720, Math.max(280, Math.floor((monitor.height * 45) / 100)))
+      : 420;
+  const width = monitor.width > 0 ? monitor.width : launch.width;
+  setWindowBounds(monitor.x, monitor.y, width, height);
+}
+
+function showMouse(): void {
+  if (mouseHidden.value) {
+    mouseHidden.value = false;
+  }
 }
 
 function tabIndex(id: number): number {
@@ -262,6 +290,9 @@ function windowTitle(): string {
 
 function frame(now: number): boolean {
   time = now;
+  if (closing) {
+    return false;
+  }
   if (openers.length) {
     const running: number[] = [];
     for (let index = 0; index < openers.length; index++) {
@@ -277,6 +308,9 @@ function frame(now: number): boolean {
   }
   if (!initialized) {
     initialized = true;
+    if (launch.dropdown) {
+      placeDropDown();
+    }
     const backgroundPath = value("background_image");
     if (backgroundPath) {
       backdrop = loadBackdrop(backgroundPath);
@@ -727,6 +761,9 @@ function key(event: KeyEvent): boolean {
   );
   if (changed) {
     lastInput = time;
+    if (pointerInside && value("auto_hide_mouse") === "true") {
+      mouseHidden.value = true;
+    }
   }
   return changed;
 }
@@ -768,6 +805,7 @@ function linkAt(event: PointerEvent): string {
 }
 
 function pointerDown(event: PointerEvent): void {
+  showMouse();
   focus("terminal-pane");
   if (event.button === 0 && (event.ctrlKey || event.altKey)) {
     const link = linkAt(event);
@@ -788,6 +826,8 @@ function pointerDown(event: PointerEvent): void {
 }
 
 function pointerMove(event: PointerEvent): boolean {
+  pointerInside = true;
+  showMouse();
   if (linkPressed) {
     return true;
   }
@@ -838,6 +878,7 @@ function pointerUp(event: PointerEvent): void {
 }
 
 function wheel(event: WheelEvent): boolean {
+  showMouse();
   if (active.value && event.deltaY) {
     const up = event.deltaY < 0;
     if (!point(event, 5, up ? 4 : 5)) {
@@ -952,7 +993,11 @@ function showTabs(): boolean {
 
 function paneStyle(): string {
   const top = (launch.menubar ? 33 : 0) + (showTabs() ? 32 : 0);
-  return `top:${top}px;height:${Math.max(1, viewport().height - top)}px`;
+  const hidden =
+    mouseHidden.value && !dialog.value && !menu.value && !context.value
+      ? ";cursor:none"
+      : "";
+  return `top:${top}px;height:${Math.max(1, viewport().height - top)}px${hidden}`;
 }
 
 function imageStyle(): string {
@@ -967,6 +1012,14 @@ export default (
     w={launch.width}
     h={launch.dropdown ? Math.min(launch.height, 420) : launch.height}
     bg="#101010"
+    decorated={launch.borders}
+    alwaysOnTop={launch.dropdown}
+    maximized={launch.maximize && !launch.dropdown}
+    fullscreen={launch.fullscreen && !launch.dropdown}
+    onCloseRequest={() => {
+      shutdown();
+      return true;
+    }}
   >
     <main
       className="mui mui-dark terminal-app"
@@ -1066,8 +1119,15 @@ export default (
         onPointerMove={pointerMove}
         onPointerUp={pointerUp}
         onPointerCancel={pointerUp}
-        onPointerEnter={(event: PointerEvent) => setLinkHover(linkAt(event) !== "")}
-        onPointerLeave={() => setLinkHover(false)}
+        onPointerEnter={(event: PointerEvent) => {
+          pointerInside = true;
+          setLinkHover(linkAt(event) !== "");
+        }}
+        onPointerLeave={() => {
+          pointerInside = false;
+          showMouse();
+          setLinkHover(false);
+        }}
         onWheel={wheel}
         onContextMenu={openContext}
       >
