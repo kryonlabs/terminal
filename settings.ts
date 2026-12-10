@@ -26,6 +26,7 @@ export const settings: Setting[] = [
     initial: "5000",
     hint: "Number of lines to retain, up to 100000"
   },
+  { key: "unlimited_scrollback", label: "Unlimited scrollback", initial: "false" },
   { key: "terminal_foreground", label: "Foreground color", initial: "#f2f2f2" },
   { key: "terminal_background", label: "Background color", initial: "#101010" },
   { key: "terminal_cursor", label: "Cursor color", initial: "#f2f2f2" },
@@ -89,6 +90,7 @@ export interface LaunchTab {
 
 export interface Launch {
   tabs: LaunchTab[];
+  restore: boolean;
   menubar: boolean;
   toolbar: boolean;
   width: number;
@@ -99,7 +101,7 @@ export interface Launch {
 const overrides: Record<string, string> = {};
 const configured: Record<string, string> = {};
 
-function decode(text: string): string {
+export function decode(text: string): string {
   let result = "";
   for (let i = 0; i < text.length; i++) {
     let character = text.charAt(i);
@@ -120,7 +122,7 @@ function decode(text: string): string {
   return result;
 }
 
-function encode(text: string): string {
+export function encode(text: string): string {
   let result = "";
   for (let i = 0; i < text.length; i++) {
     const character = text.charAt(i);
@@ -284,7 +286,7 @@ export function profile(zoom: number, changedKey = "", changedValue = "") {
   return {
     font: get("terminal_font"),
     size: Math.max(8, Math.min(72, Number(get("font_size")) + zoom)),
-    history: Number(get("scrollback")),
+    history: get("unlimited_scrollback") === "true" ? -1 : Number(get("scrollback")),
     foreground: color(get("terminal_foreground")),
     background: color(get("terminal_background")),
     cursor: color(get("terminal_cursor")),
@@ -327,6 +329,7 @@ export function launchOptions(): Launch {
   let tab = defaultTab("");
   const launch: Launch = {
     tabs: [tab],
+    restore: tab.command === "",
     menubar: true,
     toolbar: true,
     width: 900,
@@ -339,11 +342,13 @@ export function launchOptions(): Launch {
     const separator = arg.indexOf("=");
     const flag = separator < 0 ? arg : arg.slice(0, separator);
     if (flag === "--tab" || flag === "--window") {
+      launch.restore = false;
       tab = defaultTab("");
       launch.tabs.push(tab);
       continue;
     }
     if (flag === "-x" || flag === "--execute") {
+      launch.restore = false;
       let command = "";
       for (let n = i + 1; n < args.length; n++) {
         command += (n > i + 1 ? " " : "") + shellQuote(args[n]);
@@ -356,6 +361,7 @@ export function launchOptions(): Launch {
       continue;
     }
     if (flag === "--hold" || flag === "-H") {
+      launch.restore = false;
       tab.hold = true;
       continue;
     }
@@ -365,6 +371,14 @@ export function launchOptions(): Launch {
     }
     if (flag === "--hide-toolbar" || flag === "--show-toolbar") {
       launch.toolbar = flag === "--show-toolbar";
+      continue;
+    }
+    if (
+      flag === "--no-unlimited-scrollback" ||
+      (flag === "--unlimited-scrollback" && separator < 0)
+    ) {
+      overrides["unlimited_scrollback"] =
+        flag === "--unlimited-scrollback" ? "true" : "false";
       continue;
     }
     const setting = configKey(flag);
@@ -380,15 +394,19 @@ export function launchOptions(): Launch {
     ) {
       const text = separator < 0 ? (args[++i] ?? "") : arg.slice(separator + 1);
       if (flag === "--shell") {
+        launch.restore = false;
         tab.shell = text;
       } else if (
         flag === "--working-directory" ||
         flag === "--default-working-directory"
       ) {
+        launch.restore = false;
         tab.cwd = text;
       } else if (flag === "--title" || flag === "-T") {
+        launch.restore = false;
         tab.title = text;
       } else if (flag === "--command" || flag === "-e") {
+        launch.restore = false;
         tab.command = text;
       } else if (flag === "--geometry") {
         const times = text.indexOf("x");

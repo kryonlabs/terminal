@@ -30,13 +30,18 @@ Terminal reads and writes `$XDG_CONFIG_HOME/terminal/config`, or
 folder, startup command, scrollback limit, font, colors, cursor style,
 key bindings and tab behavior. Saved profile changes apply to future tabs.
 Font, color, scrollback and cursor changes also apply to open tabs.
+Use Unlimited scrollback to retain the full history of a running tab.
+
+Ctrl+Shift+Q saves the open tabs and their working directories. An ordinary
+launch restores them from `$XDG_STATE_HOME/terminal/session`, or
+`~/.local/state/terminal/session`.
 
 Drag a tab to reorder it. Right-click copies and clears the current selection.
 Shift+right-click opens the terminal context menu with a selection active.
 
 The Linux port still needs the legacy window placement and decoration options,
 background images and opacity, automatic pointer hiding, ambiguous-width
-characters, unlimited scrollback, saved session metadata, and terminal hyperlinks.
+characters, and terminal hyperlinks.
 
 | Shortcut | Action |
 | --- | --- |

@@ -19,6 +19,7 @@ import {
   find as terminalFind,
   pointer as terminalPointer,
   scroll as terminalScroll,
+  scrollOffset as terminalScrollOffset,
   key as terminalKey,
   image as terminalImage
 } from "ziran/terminal/terminal";
@@ -43,6 +44,8 @@ import {
   value
 } from "./settings";
 import type { LaunchTab, Setting } from "./settings";
+import { loadTabs, saveTabs } from "./session";
+import type { SavedTab } from "./session";
 import "./terminal.css";
 
 interface Tab {
@@ -51,6 +54,8 @@ interface Tab {
   manualTitle: string;
   hold: boolean;
   status: number;
+  launch: LaunchTab;
+  restoreOffset: number;
 }
 
 interface MenuItem {
@@ -97,29 +102,47 @@ function activate(id: number): void {
   focus("terminal-pane");
 }
 
-function add(spec: LaunchTab): void {
+function add(spec: LaunchTab, restoreOffset = 0): number {
   const config = profile(zoom.value);
   const id = terminalOpen(pool, spec.shell, spec.cwd, spec.command, config.history);
   if (!id) {
     notice.value = "Could not start the terminal session.";
-    return;
+    return 0;
   }
   if (!terminalProfile(pool, id, config)) {
     terminalClose(pool, id);
     notice.value = "Could not load the configured terminal font.";
-    return;
+    return 0;
   }
   tabs.value.push({
     id,
     title: "",
     manualTitle: spec.title,
     hold: spec.hold,
-    status: -1
+    status: -1,
+    launch: spec,
+    restoreOffset
   });
   activate(id);
+  return id;
 }
 
 function quit(): void {
+  if (launch.restore && tabs.value.length) {
+    const records: SavedTab[] = [];
+    for (let index = 0; index < tabs.value.length; index++) {
+      const tab = tabs.value[index];
+      records.push({
+        shell: tab.launch.shell,
+        cwd: terminalDirectory(pool, tab.id) || tab.launch.cwd,
+        command: tab.launch.command,
+        title: tab.manualTitle,
+        hold: false,
+        offset: terminalScrollOffset(pool, tab.id)
+      });
+    }
+    saveTabs(records, tabIndex(active.value));
+  }
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
     terminalClose(pool, tab.id);
@@ -231,12 +254,24 @@ function frame(now: number): boolean {
   time = now;
   if (!initialized) {
     initialized = true;
-    for (let index = 0; index < launch.tabs.length; index++) {
-      const spec = launch.tabs[index];
-      add(spec);
+    let activeId = 0;
+    if (launch.restore) {
+      const restored = loadTabs();
+      for (let index = 0; index < restored.tabs.length; index++) {
+        const spec = restored.tabs[index];
+        const id = add(spec, spec.offset);
+        if (index === restored.active) {
+          activeId = id;
+        }
+      }
+    }
+    if (!tabs.value.length) {
+      for (let index = 0; index < launch.tabs.length; index++) {
+        add(launch.tabs[index]);
+      }
     }
     if (tabs.value.length) {
-      activate(tabs.value[0].id);
+      activate(activeId || tabs.value[0].id);
     }
     return true;
   }
@@ -246,6 +281,10 @@ function frame(now: number): boolean {
     const state = terminalPoll(pool, tab.id);
     if (!state) {
       continue;
+    }
+    if (tab.restoreOffset) {
+      terminalScroll(pool, tab.id, tab.restoreOffset);
+      tab.restoreOffset = 0;
     }
     if (state.clipboard !== null) {
       writeClipboard(state.clipboard);
