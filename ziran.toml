@@ -9,6 +9,6 @@ ui = true
 "ziran/clipboard" = "latest"
 "ziran/mui" = "latest"
 "ziran/process" = "latest"
-"ziran/terminal" = "ce973ada699ae489c98dafaaa945f01b62b59d48"
+"ziran/terminal" = "48d1a2ab8f2177a5a5818bea7a364992a95a964e"
 "ziran/text" = "latest"
 "ziran/ui" = "latest"

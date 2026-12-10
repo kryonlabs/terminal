@@ -5,7 +5,7 @@ import {
   read as readClipboard,
   write as writeClipboard
 } from "ziran/clipboard/clipboard";
-import { exit } from "ziran/process/process";
+import { exit, poll, spawn } from "ziran/process/process";
 import {
   create as terminalCreate,
   open as terminalOpen,
@@ -18,6 +18,7 @@ import {
   paste as terminalPaste,
   find as terminalFind,
   pointer as terminalPointer,
+  linkAt as terminalLinkAt,
   scroll as terminalScroll,
   scrollOffset as terminalScrollOffset,
   key as terminalKey,
@@ -62,6 +63,7 @@ interface MenuItem {
   id: string;
   label: string;
   kind?: "separator";
+  link?: boolean;
 }
 
 const launch = launchOptions();
@@ -71,6 +73,8 @@ const active = signal(0);
 const image = signal(0);
 const menu = signal("");
 const context = signal(false);
+const contextLink = signal("");
+const linkHovered = signal(false);
 const contextPosition = signal({ x: 0, y: 0 });
 const dialog = signal("");
 const input = signal("");
@@ -83,6 +87,8 @@ let time = 0;
 let lastInput = 0;
 let primary = "";
 let pointerHeld = false;
+let linkPressed = false;
+let openers: number[] = [];
 let clickCount = 0;
 let clickTime = -1000;
 let clickX = 0;
@@ -252,6 +258,19 @@ function windowTitle(): string {
 
 function frame(now: number): boolean {
   time = now;
+  if (openers.length) {
+    const running: number[] = [];
+    for (let index = 0; index < openers.length; index++) {
+      const pid = openers[index];
+      const status = poll(pid);
+      if (status === -1) {
+        running.push(pid);
+      } else if (status !== 0) {
+        notice.value = "Could not open the link.";
+      }
+    }
+    openers = running;
+  }
   if (!initialized) {
     initialized = true;
     let activeId = 0;
@@ -317,6 +336,18 @@ function copy(): void {
       primary = text;
       writeClipboard(text);
     }
+  }
+}
+
+function openLink(link: string): void {
+  if (!link) {
+    return;
+  }
+  const pid = spawn("xdg-open", [link]);
+  if (pid > 0) {
+    openers.push(pid);
+  } else {
+    notice.value = "Could not open the link.";
   }
 }
 
@@ -487,6 +518,14 @@ function command(id: string): void {
   }
   if (id === "copy") {
     copy();
+    return;
+  }
+  if (id === "open-link") {
+    openLink(contextLink.value);
+    return;
+  }
+  if (id === "copy-link") {
+    writeClipboard(contextLink.value);
     return;
   }
   if (id === "paste") {
@@ -683,8 +722,33 @@ function point(
   );
 }
 
+function linkAt(event: PointerEvent): string {
+  const pane = bounds("terminal-pane");
+  if (!pane || !active.value) {
+    return "";
+  }
+  return (
+    terminalLinkAt(
+      pool,
+      active.value,
+      event.clientX - pane.x,
+      event.clientY - pane.y
+    ) ?? ""
+  );
+}
+
 function pointerDown(event: PointerEvent): void {
   focus("terminal-pane");
+  if (event.button === 0 && (event.ctrlKey || event.altKey)) {
+    const link = linkAt(event);
+    if (link) {
+      linkPressed = true;
+      pointerHeld = false;
+      clickCount = 0;
+      openLink(link);
+      return;
+    }
+  }
   const reported = point(event, 0, event.button + 1);
   if (event.button === 0) {
     pointerHeld = !reported;
@@ -694,11 +758,25 @@ function pointerDown(event: PointerEvent): void {
 }
 
 function pointerMove(event: PointerEvent): boolean {
+  if (linkPressed) {
+    return true;
+  }
   const reported = point(event, 1, 0);
+  setLinkHover(!pointerHeld && linkAt(event) !== "");
   return reported || pointerHeld;
 }
 
+function setLinkHover(hovered: boolean): void {
+  if (linkHovered.value !== hovered) {
+    linkHovered.value = hovered;
+  }
+}
+
 function pointerUp(event: PointerEvent): void {
+  if (linkPressed && event.button === 0) {
+    linkPressed = false;
+    return;
+  }
   point(event, 2, event.button + 1);
   if (pointerHeld && event.button === 0) {
     const selected = terminalSelection(pool, active.value);
@@ -747,6 +825,7 @@ function openContext(event: PointerEvent): boolean {
     copy();
     point(event, 4, 3);
   } else if (!point(event, 0, 3)) {
+    contextLink.value = linkAt(event);
     contextPosition.value = { x: event.clientX, y: event.clientY };
     context.value = true;
     focus("terminal-context-copy");
@@ -822,7 +901,9 @@ function terminalDialog() {
   );
 }
 
-const contextItems = [
+const contextItems: MenuItem[] = [
+  { id: "open-link", label: "Open Link", link: true },
+  { id: "copy-link", label: "Copy Link Address", link: true },
   copyItem,
   pasteItem,
   { id: "primary", label: "Paste Primary Selection" },
@@ -943,7 +1024,9 @@ export default (
       </div>
       <div
         id="terminal-pane"
-        className="terminal-pane"
+        className={
+          linkHovered.value ? "terminal-pane terminal-link-hover" : "terminal-pane"
+        }
         style={paneStyle()}
         role="tabpanel"
         aria-label="Terminal output"
@@ -953,6 +1036,8 @@ export default (
         onPointerMove={pointerMove}
         onPointerUp={pointerUp}
         onPointerCancel={pointerUp}
+        onPointerEnter={(event: PointerEvent) => setLinkHover(linkAt(event) !== "")}
+        onPointerLeave={() => setLinkHover(false)}
         onWheel={wheel}
         onContextMenu={openContext}
       >
@@ -982,6 +1067,7 @@ export default (
           {contextItems.map((item) => (
             <button
               id={`terminal-context-${item.id}`}
+              when={!item.link || contextLink.value !== ""}
               role="menuitem"
               className="mui-menu-item"
               onClick={() => {

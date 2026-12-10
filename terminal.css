@@ -82,6 +82,10 @@
   pointer-events: none;
 }
 
+.terminal-pane.terminal-link-hover {
+  cursor: pointer;
+}
+
 .terminal-notice {
   position: absolute;
   top: 8px;

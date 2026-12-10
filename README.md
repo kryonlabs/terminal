@@ -7,9 +7,9 @@ grid, scrollback, selection and rendering.
 
 ## Build and run
 
-The Linux native build needs libvterm 0.3.3 or newer, PangoCairo and Fontconfig
-with their development headers and `pkg-config` metadata. Set `BUILD_DIR`
-to select another build directory.
+The Linux native build needs PangoCairo and Fontconfig with their development
+headers and `pkg-config` metadata. The Terminal module builds its pinned VT
+parser. Set `BUILD_DIR` to select another build directory.
 
 Restore the locked packages from the app directory, then build from the
 Ziran root.
@@ -31,6 +31,8 @@ folder, startup command, scrollback limit, font, colors, cursor style,
 key bindings and tab behavior. Saved profile changes apply to future tabs.
 Font, color, scrollback and cursor changes also apply to open tabs.
 Use Unlimited scrollback to retain the full history of a running tab.
+Set Ambiguous character width to `narrow` or `wide`, or pass
+`--ambiguous-width narrow` or `--ambiguous-width wide` when starting Terminal.
 
 Ctrl+Shift+Q saves the open tabs and their working directories. An ordinary
 launch restores them from `$XDG_STATE_HOME/terminal/session`, or
@@ -38,10 +40,11 @@ launch restores them from `$XDG_STATE_HOME/terminal/session`, or
 
 Drag a tab to reorder it. Right-click copies and clears the current selection.
 Shift+right-click opens the terminal context menu with a selection active.
+Ctrl-click or Alt-click follows an OSC 8 link. Right-click a link to open it
+or copy its address.
 
 The Linux port still needs the legacy window placement and decoration options,
-background images and opacity, automatic pointer hiding, ambiguous-width
-characters, and terminal hyperlinks.
+background images and opacity, automatic pointer hiding, and plain-text links.
 
 | Shortcut | Action |
 | --- | --- |

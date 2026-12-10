@@ -65,6 +65,12 @@ export const settings: Setting[] = [
     hint: "auto, control-h, ascii-delete or escape-sequence"
   },
   { key: "allow_bold", label: "Allow bold text", initial: "true" },
+  {
+    key: "ambiguous_width_wide",
+    label: "Ambiguous character width",
+    initial: "narrow",
+    hint: "narrow or wide"
+  },
   { key: "always_show_tabs", label: "Always show tabs", initial: "false" },
   { key: "middle_click_closes_tab", label: "Middle click closes tab", initial: "true" },
   {
@@ -262,6 +268,9 @@ export function validate(entry: Setting, text: string): boolean {
   if (entry.key === "cursor_style") {
     return text === "block" || text === "underline" || text === "bar";
   }
+  if (entry.key === "ambiguous_width_wide") {
+    return text === "narrow" || text === "wide";
+  }
   if (entry.key === "dynamic_title_mode") {
     return (
       text === "replace" || text === "prepend" || text === "append" || text === "ignore"
@@ -293,7 +302,8 @@ export function profile(zoom: number, changedKey = "", changedValue = "") {
     selectionForeground: color(get("terminal_selection_foreground")),
     selectionBackground: color(get("terminal_selection_background")),
     cursorShape: shape === "underline" ? 2 : shape === "bar" ? 3 : 1,
-    allowBold: get("allow_bold") === "true"
+    allowBold: get("allow_bold") === "true",
+    ambiguousWidthWide: get("ambiguous_width_wide") === "wide"
   };
 }
 
@@ -381,7 +391,8 @@ export function launchOptions(): Launch {
         flag === "--unlimited-scrollback" ? "true" : "false";
       continue;
     }
-    const setting = configKey(flag);
+    const setting =
+      flag === "--ambiguous-width" ? "ambiguous_width_wide" : configKey(flag);
     const entry = findSetting(setting);
     if (
       entry ||
