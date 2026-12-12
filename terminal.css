@@ -13,21 +13,14 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 2px;
-  background: var(--mui-surface);
-  color: var(--mui-text);
-  border-bottom: 1px solid var(--mui-divider);
+  background: #242427;
+  color: #f2f2f2;
+  border-bottom: 1px solid #414147;
   padding: 2px 5px;
 }
 
 .terminal-menubar {
   height: 33px;
-  overflow-x: auto;
-}
-
-.terminal-menubar .terminal-menu-trigger {
-  flex: 0 0 auto;
-  min-width: 0;
-  white-space: nowrap;
 }
 
 .terminal-menubar .terminal-menu-trigger,
@@ -36,7 +29,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--mui-text);
+  color: #f2f2f2;
   min-height: 25px;
   padding: 2px 8px;
   font-size: 13px;
@@ -45,7 +38,7 @@
 .terminal-menubar .terminal-menu-trigger:hover,
 .terminal-tab button:hover,
 .terminal-tab-new:hover {
-  background: var(--mui-hover);
+  background: #44444a;
 }
 
 .terminal-tabs {
@@ -56,11 +49,11 @@
 .terminal-tab {
   display: flex;
   align-items: center;
-  background: var(--mui-surface-container);
+  background: #29292e;
 }
 
 .terminal-tab.active {
-  background: var(--mui-selected);
+  background: #414149;
 }
 
 .terminal-tab .terminal-tab-close,
@@ -70,8 +63,8 @@
 }
 
 .terminal-pane {
-  position: relative;
-  flex: 1;
+  position: absolute;
+  left: 0;
   width: 100%;
   min-width: 0;
   min-height: 0;
@@ -80,19 +73,24 @@
   cursor: text;
 }
 
+.terminal-image {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .terminal-pane.terminal-link-hover {
   cursor: pointer;
 }
 
 .terminal-notice {
   position: absolute;
-  bottom: 8px;
+  top: 8px;
   left: 8px;
-  right: 8px;
-  margin: 0;
-  padding: 8px;
-  color: var(--mui-text);
-  background: var(--mui-surface);
+  color: #f2f2f2;
 }
 
 .terminal-error {
@@ -103,11 +101,4 @@
   background: var(--mui-surface-raised);
   color: var(--mui-text);
   border-color: var(--mui-divider);
-}
-
-.terminal-menu-trigger:focus-visible,
-.terminal-tab button:focus-visible,
-.terminal-tab-new:focus-visible {
-  outline: 2px solid var(--mui-primary-main);
-  outline-offset: -2px;
 }

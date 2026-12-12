@@ -1,6 +1,6 @@
 import { trim } from "ziran/text/ascii";
 import { readConfig, writeConfig } from "ziran/terminal/terminal";
-import { argv, env } from "ziran/process/command";
+import { argv, env } from "ziran/process/process";
 
 export interface Setting {
   key: string;

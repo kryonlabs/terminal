@@ -1,16 +1,13 @@
-import { bounds, focus, monitorBounds, setWindowBounds, signal } from "ziran";
+import { bounds, focus, monitorBounds, setWindowBounds, signal, viewport } from "ziran";
 import type { KeyEvent, PointerEvent, WheelEvent } from "ziran";
 import { trim } from "ziran/text/ascii";
 import {
   read as readClipboard,
   write as writeClipboard
 } from "ziran/clipboard/clipboard";
-import { finish } from "ziran/process/command";
-import { desktopRequest } from "ziran/desktop/desktop";
-import { TerminalView } from "ziran/terminal/view";
+import { exit, poll, spawn } from "ziran/process/process";
 import {
   create as terminalCreate,
-  capabilities as terminalCapabilities,
   loadBackdrop,
   setBackdrop,
   open as terminalOpen,
@@ -18,6 +15,7 @@ import {
   profile as terminalProfile,
   directory as terminalDirectory,
   poll as terminalPoll,
+  frame as terminalFrame,
   selection as terminalSelection,
   paste as terminalPaste,
   find as terminalFind,
@@ -25,13 +23,13 @@ import {
   linkAt as terminalLinkAt,
   scroll as terminalScroll,
   scrollOffset as terminalScrollOffset,
-  key as terminalKey
+  key as terminalKey,
+  image as terminalImage
 } from "ziran/terminal/terminal";
 import type { Backdrop } from "ziran/terminal/terminal";
 import { Dialog, DialogActions, DialogBody } from "ziran/ui/dialog";
 import { Popover } from "ziran/ui/popover";
 import { Menu } from "ziran/mui/menu";
-import { systemTheme } from "ziran/mui/system";
 import "ziran/mui/palette.css";
 import "ziran/mui/foundation.css";
 import "ziran/mui/typography.css";
@@ -69,16 +67,13 @@ interface MenuItem {
   label: string;
   kind?: "separator";
   link?: boolean;
-  disabled?: boolean;
 }
 
-const appearance = systemTheme();
 const launch = launchOptions();
-const support = terminalCapabilities();
-const available = support.pty && support.drawing;
 const pool = terminalCreate();
 const tabs = signal<Tab[]>([]);
 const active = signal(0);
+const image = signal(0);
 const menu = signal("");
 const context = signal(false);
 const contextLink = signal("");
@@ -88,7 +83,7 @@ const dialog = signal("");
 const input = signal("");
 const message = signal("");
 const query = signal("");
-const notice = signal(available ? "" : support.reason);
+const notice = signal("");
 const revision = signal(0);
 const zoom = signal(0);
 const mouseHidden = signal(false);
@@ -98,6 +93,7 @@ let primary = "";
 let backdrop: Backdrop | null = null;
 let pointerHeld = false;
 let linkPressed = false;
+let openers: number[] = [];
 let clickCount = 0;
 let clickTime = -1000;
 let clickX = 0;
@@ -112,6 +108,7 @@ function activate(id: number): void {
   menu.value = "";
   context.value = false;
   if (active.value !== id) {
+    image.value = 0;
     active.value = id;
   }
   lastInput = time;
@@ -169,7 +166,7 @@ function shutdown(): void {
 
 function quit(): void {
   shutdown();
-  finish({ status: 0, output: "" });
+  exit(0);
 }
 
 function placeDropDown(): void {
@@ -292,16 +289,25 @@ function windowTitle(): string {
 }
 
 function frame(now: number): boolean {
-  const appearanceChanged = appearance.frame(now);
   time = now;
   if (closing) {
     return false;
   }
+  if (openers.length) {
+    const running: number[] = [];
+    for (let index = 0; index < openers.length; index++) {
+      const pid = openers[index];
+      const status = poll(pid);
+      if (status === -1) {
+        running.push(pid);
+      } else if (status !== 0) {
+        notice.value = "Could not open the link.";
+      }
+    }
+    openers = running;
+  }
   if (!initialized) {
     initialized = true;
-    if (!available) {
-      return appearanceChanged;
-    }
     if (launch.dropdown) {
       placeDropDown();
     }
@@ -334,7 +340,7 @@ function frame(now: number): boolean {
     }
     return true;
   }
-  let changed = appearanceChanged;
+  let changed = false;
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
     const state = terminalPoll(pool, tab.id);
@@ -357,6 +363,15 @@ function frame(now: number): boolean {
       changed = true;
     }
   }
+  const pane = bounds("terminal-pane");
+  if (pane && active.value !== 0) {
+    const blink = Math.floor((now - lastInput) / 500) % 2 === 0;
+    const next = terminalFrame(pool, active.value, pane.width, pane.height, blink);
+    if (next !== image.value) {
+      image.value = next;
+      changed = true;
+    }
+  }
   return changed;
 }
 
@@ -374,9 +389,11 @@ function openLink(link: string): void {
   if (!link) {
     return;
   }
-  const result = desktopRequest({ op: "open", uri: link });
-  if (!result.ok) {
-    notice.value = result.message;
+  const pid = spawn("xdg-open", [link]);
+  if (pid > 0) {
+    openers.push(pid);
+  } else {
+    notice.value = "Could not open the link.";
   }
 }
 
@@ -500,7 +517,7 @@ function profileItems(): MenuItem[] {
   return items;
 }
 
-const groups: { id: string; label: string; items: MenuItem[] }[] = [
+const groups = [
   {
     id: "file",
     label: "File",
@@ -547,19 +564,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
   { id: "help", label: "Help", items: [{ id: "about", label: "About Terminal" }] }
 ];
 
-if (!available) {
-  for (let group = 0; group < groups.length; group++) {
-    for (let index = 0; index < groups[group].items.length; index++) {
-      const item = groups[group].items[index];
-      item.disabled = item.id !== "quit" && item.id !== "about";
-    }
-  }
-}
-
 function command(id: string): void {
-  if (!available && id !== "quit" && id !== "about") {
-    return;
-  }
   menu.value = "";
   context.value = false;
   focus("terminal-pane");
@@ -653,13 +658,6 @@ function openMenu(id: string): boolean {
 }
 
 function key(event: KeyEvent): boolean {
-  if (!available) {
-    if (event.ctrlKey && event.shiftKey && lowerAscii(event.key) === "q") {
-      quit();
-      return true;
-    }
-    return false;
-  }
   if (dialog.value || context.value || menu.value) {
     return false;
   }
@@ -987,7 +985,6 @@ const contextItems: MenuItem[] = [
 
 function showTabs(): boolean {
   return (
-    available &&
     launch.toolbar &&
     (tabs.value.length > 1 ||
       (revision.value >= 0 && value("always_show_tabs") === "true"))
@@ -995,41 +992,19 @@ function showTabs(): boolean {
 }
 
 function paneStyle(): string {
-  return mouseHidden.value && !dialog.value && !menu.value && !context.value
-    ? "cursor:none"
-    : "";
+  const top = (launch.menubar ? 33 : 0) + (showTabs() ? 32 : 0);
+  const hidden =
+    mouseHidden.value && !dialog.value && !menu.value && !context.value
+      ? ";cursor:none"
+      : "";
+  return `top:${top}px;height:${Math.max(1, viewport().height - top)}px${hidden}`;
 }
 
-const terminalOutput = (
-  <TerminalView
-    id="terminal-pane"
-    session={() => (active.value ? { pool, id: active.value } : null)}
-    poll={false}
-    interactive={false}
-    blink={() => Math.floor((time - lastInput) / 500) % 2 === 0}
-    className={
-      linkHovered.value ? "terminal-pane terminal-link-hover" : "terminal-pane"
-    }
-    style={paneStyle()}
-    role="tabpanel"
-    aria-label="Terminal output"
-    onPointerDown={pointerDown}
-    onPointerMove={pointerMove}
-    onPointerUp={pointerUp}
-    onPointerCancel={pointerUp}
-    onPointerEnter={(event: PointerEvent) => {
-      pointerInside = true;
-      setLinkHover(linkAt(event) !== "");
-    }}
-    onPointerLeave={() => {
-      pointerInside = false;
-      showMouse();
-      setLinkHover(false);
-    }}
-    onWheel={wheel}
-    onContextMenu={openContext}
-  />
-);
+function imageStyle(): string {
+  const top = (launch.menubar ? 33 : 0) + (showTabs() ? 32 : 0);
+  const size = viewport();
+  return `width:${Math.max(1, size.width)}px;height:${Math.max(1, size.height - top)}px`;
+}
 
 export default (
   <window
@@ -1047,8 +1022,8 @@ export default (
     }}
   >
     <main
-      className={`${appearance.className()} terminal-app`}
-      style={`${appearance.style()};height:100%`}
+      className="mui mui-dark terminal-app"
+      style={`height:${viewport().height}px`}
       onKeyDown={key}
       onFrame={frame}
     >
@@ -1123,7 +1098,6 @@ export default (
         <button
           className="terminal-tab-new"
           aria-label="New tab"
-          disabled={!available}
           onClick={() => {
             command("new");
           }}
@@ -1131,10 +1105,43 @@ export default (
           +
         </button>
       </div>
-      {terminalOutput}
-      <p className="terminal-notice" when={notice.value !== ""} role="status">
-        {notice.value}
-      </p>
+      <div
+        id="terminal-pane"
+        className={
+          linkHovered.value ? "terminal-pane terminal-link-hover" : "terminal-pane"
+        }
+        style={paneStyle()}
+        role="tabpanel"
+        aria-label="Terminal output"
+        tabIndex={0}
+        pointerMiddle={true}
+        onPointerDown={pointerDown}
+        onPointerMove={pointerMove}
+        onPointerUp={pointerUp}
+        onPointerCancel={pointerUp}
+        onPointerEnter={(event: PointerEvent) => {
+          pointerInside = true;
+          setLinkHover(linkAt(event) !== "");
+        }}
+        onPointerLeave={() => {
+          pointerInside = false;
+          showMouse();
+          setLinkHover(false);
+        }}
+        onWheel={wheel}
+        onContextMenu={openContext}
+      >
+        <img
+          className="terminal-image"
+          style={imageStyle()}
+          src={terminalImage(image.value)}
+          when={image.value > 0}
+          alt=""
+        />
+        <p className="terminal-notice" when={notice.value !== ""} role="status">
+          {notice.value}
+        </p>
+      </div>
       <Popover
         id="terminal-context"
         open={() => context.value}
