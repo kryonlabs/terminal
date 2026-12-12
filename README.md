@@ -35,6 +35,17 @@ where local sessions remain unavailable until a PTY and drawing provider is
 supplied. The app displays that capability reason and disables session actions.
 The display-free `terminal/engine` entry supports replay on either runner.
 
+To use the same image in a browser, build the web runner from the Ziran
+root with the image as its provider profile. This selects the bindings
+from the app's locked packages.
+
+```sh
+make runner-web RUNNER_PROFILE=apps/kryon/terminal/build/terminal.zx
+```
+
+Serve the runner files under `build/` and the unchanged `terminal.zx` at the
+same HTTP path. Open `zx-runner.html?image=terminal.zx` there.
+
 Terminal reads and writes `$XDG_CONFIG_HOME/terminal/config`, or
 `~/.config/terminal/config`. The Terminal menu edits the shell, starting
 folder, startup command, scrollback limit, font, colors, cursor style,
