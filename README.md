@@ -2,14 +2,17 @@
 
 Kryon Terminal is a Ziran desktop app. Each tab runs a shell or command in
 its own pseudoterminal. The app owns the window, tabs, menus and profile
-editor. Ziran's `terminal` module handles PTY I/O, VT emulation, the screen
-grid, scrollback, selection and rendering.
+editor. Ziran's `terminal` module runs VT emulation, the screen grid, history,
+selection, search and input policy in portable C99/ZX. The typed `TerminalView`
+displays changed rows through the host drawing provider; Linux supplies PTY I/O,
+font metrics and rasterization. System appearance styles the controls separately
+from the user's terminal colors.
 
 ## Build and run
 
-The Linux native build needs PangoCairo, Fontconfig and GdkPixbuf with their development
-headers and `pkg-config` metadata. The Terminal module builds its pinned VT
-parser. Set `BUILD_DIR` to select another build directory.
+The Linux native build needs GTK3/GIO, PangoCairo, Fontconfig and GdkPixbuf with their development
+headers and `pkg-config` metadata. The pinned libvterm parser compiles into the
+portable image. Set `BUILD_DIR` to select another build directory.
 
 Restore the locked packages from the app directory, then build from the
 Ziran root.
@@ -24,6 +27,13 @@ make -C apps/kryon/terminal check
 apps/kryon/terminal/build/terminal
 apps/kryon/terminal/build/terminal --working-directory /tmp --tab -T Monitor -e htop
 ```
+
+To build the portable image, run `make -C apps/kryon/terminal zx`. Launch it
+with `../../../ziran run build/terminal.zx` from this app directory so the
+locked host providers are restored. The same ZX format supports the browser,
+where local sessions remain unavailable until a PTY and drawing provider is
+supplied. The app displays that capability reason and disables session actions.
+The display-free `terminal/engine` entry supports replay on either runner.
 
 Terminal reads and writes `$XDG_CONFIG_HOME/terminal/config`, or
 `~/.config/terminal/config`. The Terminal menu edits the shell, starting
