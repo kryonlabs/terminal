@@ -1,11 +1,15 @@
 ROOT := ../../..
 BUILD_DIR ?= $(CURDIR)/build
 
-.PHONY: all check
+.PHONY: all zx check
 all:
 	mkdir -p $(BUILD_DIR)
 	cd $(ROOT) && ./ziran build apps/kryon/terminal/terminal.tsx --target native -o $(abspath $(BUILD_DIR))/terminal
 
+zx:
+	mkdir -p $(BUILD_DIR)
+	cd $(ROOT) && ./ziran build apps/kryon/terminal/terminal.tsx --target zx -o $(abspath $(BUILD_DIR))/terminal.zx
+
 check:
-	$(ROOT)/node_modules/.bin/tsc -p tsconfig.json
+	PATH="$(abspath $(ROOT))/node_modules/.bin:$$PATH" python3 $(ROOT)/tools/check-installed-types.py tsconfig.json
 	cd $(ROOT) && ./ziran check apps/kryon/terminal/terminal.tsx
