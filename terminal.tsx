@@ -80,6 +80,7 @@ const pool = terminalCreate();
 const tabs = signal<Tab[]>([]);
 const active = signal(0);
 const menu = signal("");
+const menubar = signal(launch.menubar);
 const context = signal(false);
 const contextLink = signal("");
 const linkHovered = signal(false);
@@ -528,6 +529,8 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
     id: "view",
     label: "View",
     items: [
+      { id: "menubar", label: "Toggle Menubar    Ctrl+Shift+M" },
+      separator,
       { id: "zoom-in", label: "Zoom In    Ctrl++" },
       { id: "zoom-out", label: "Zoom Out    Ctrl+-" },
       { id: "zoom-reset", label: "Normal Size    Ctrl+0" }
@@ -574,6 +577,10 @@ function command(id: string): void {
   }
   if (id === "close") {
     closeTab(active.value);
+    return;
+  }
+  if (id === "menubar") {
+    menubar.value = !menubar.value;
     return;
   }
   if (id === "quit") {
@@ -643,9 +650,7 @@ function mods(event: KeyEvent | PointerEvent | WheelEvent): number {
 }
 
 function openMenu(id: string): boolean {
-  if (!launch.menubar) {
-    return false;
-  }
+  menubar.value = true;
   menu.value = id;
   for (let i = 0; i < groups.length; i++) {
     const group = groups[i];
@@ -673,6 +678,7 @@ function key(event: KeyEvent): boolean {
   if (event.ctrlKey && event.shiftKey && !event.altKey) {
     const shortcuts: Record<string, string> = {
       t: "new",
+      m: "menubar",
       w: "close",
       q: "quit",
       c: "copy",
@@ -834,13 +840,17 @@ function pointerDown(event: PointerEvent): void {
 
 function pointerMove(event: PointerEvent): boolean {
   pointerInside = true;
+  const hidden = mouseHidden.value;
+  const hovered = linkHovered.value;
   showMouse();
   if (linkPressed) {
-    return true;
+    return hidden;
   }
   const reported = point(event, 1, 0);
-  setLinkHover(!pointerHeld && linkAt(event) !== "");
-  return reported || pointerHeld;
+  setLinkHover(!pointerHeld && !reported && linkAt(event) !== "");
+  // TerminalView publishes pixel changes on the next frame. Only a changed
+  // pointer style needs an immediate rebuild of the surrounding UI.
+  return hidden || hovered !== linkHovered.value;
 }
 
 function setLinkHover(hovered: boolean): void {
@@ -855,8 +865,9 @@ function pointerUp(event: PointerEvent): void {
     return;
   }
   point(event, 2, event.button + 1);
+  let selected = "";
   if (pointerHeld && event.button === 0) {
-    const selected = terminalSelection(pool, active.value);
+    selected = terminalSelection(pool, active.value);
     const nearby =
       Math.abs(event.clientX - clickX) < 5 && Math.abs(event.clientY - clickY) < 5;
     if (selected) {
@@ -872,15 +883,13 @@ function pointerUp(event: PointerEvent): void {
       clickSession = active.value;
       if (clickCount === 2 || clickCount === 3) {
         point(event, clickCount + 4, 1);
+        selected = terminalSelection(pool, active.value);
       }
     }
   }
   pointerHeld = false;
-  if (event.button === 0 && active.value) {
-    const selected = terminalSelection(pool, active.value);
-    if (selected) {
-      primary = selected;
-    }
+  if (selected) {
+    primary = selected;
   }
 }
 
@@ -987,6 +996,7 @@ const contextItems: MenuItem[] = [
   { id: "primary", label: "Paste Primary Selection" },
   selectAll,
   find,
+  { id: "menubar", label: "Toggle Menubar    Ctrl+Shift+M" },
   newTab
 ];
 
@@ -1041,7 +1051,7 @@ export default (
     title={windowTitle()}
     w={launch.width}
     h={launch.dropdown ? Math.min(launch.height, 420) : launch.height}
-    bg="#101010"
+    bg="#000000"
     decorated={launch.borders}
     alwaysOnTop={launch.dropdown}
     maximized={launch.maximize && !launch.dropdown}
@@ -1059,7 +1069,7 @@ export default (
     >
       <header
         className="terminal-menubar"
-        when={launch.menubar}
+        when={menubar.value}
         aria-label="Terminal menu"
       >
         {groups.map((group) => (

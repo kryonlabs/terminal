@@ -32,8 +32,8 @@ export const settings: Setting[] = [
     hint: "Number of lines to retain, up to 100000"
   },
   { key: "unlimited_scrollback", label: "Unlimited scrollback", initial: "false" },
-  { key: "terminal_foreground", label: "Foreground color", initial: "#f2f2f2" },
-  { key: "terminal_background", label: "Background color", initial: "#101010" },
+  { key: "terminal_foreground", label: "Foreground color", initial: "#ffffff" },
+  { key: "terminal_background", label: "Background color", initial: "#000000" },
   {
     key: "background_image",
     label: "Background image",
@@ -46,16 +46,16 @@ export const settings: Setting[] = [
     initial: "100",
     hint: "Enter a percentage from 0 to 100"
   },
-  { key: "terminal_cursor", label: "Cursor color", initial: "#f2f2f2" },
+  { key: "terminal_cursor", label: "Cursor color", initial: "#ffffff" },
   {
     key: "terminal_selection_foreground",
     label: "Selection foreground",
-    initial: "#101010"
+    initial: "#000000"
   },
   {
     key: "terminal_selection_background",
     label: "Selection background",
-    initial: "#5a8fd8"
+    initial: "#a7ccf5"
   },
   {
     key: "cursor_style",
@@ -477,8 +477,8 @@ export function launchOptions(): Launch {
         const rows = times > 0 ? Number(text.slice(times + 1)) : 0;
         const size = Number(value("font_size"));
         if (columns > 0 && rows > 0) {
-          launch.width = Math.min(4096, columns * Math.ceil(size * 0.6) + 12);
-          launch.height = Math.min(4096, rows * Math.ceil(size * 1.2) + 42);
+          launch.width = Math.min(4096, columns * Math.ceil(size * 0.6) + 20);
+          launch.height = Math.min(4096, rows * Math.ceil(size * 1.15) + 35);
         }
       } else if (entry && validate(entry, text)) {
         overrides[setting] = text;
