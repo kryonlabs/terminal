@@ -57,12 +57,16 @@ Set a background image by its local path and set the background opacity from
 Set Ambiguous character width to `narrow` or `wide`, or pass
 `--ambiguous-width narrow` or `--ambiguous-width wide` when starting Terminal.
 
-Ctrl+Shift+Q saves the open tabs and their working directories. An ordinary
-launch restores them from `$XDG_STATE_HOME/terminal/session`, or
-`~/.local/state/terminal/session`. Closing the tabs individually or exiting
-their shells clears that restored session when the last tab closes. The next
-launch starts fresh. Opening a directory from Explorer leaves the saved tabs
-alone.
+Terminal starts in your home folder by default. Set **Working directory** to
+choose a different starting folder. New tabs inherit the current folder.
+Opening a directory from Explorer or with `--working-directory` always uses
+the requested folder and leaves saved tabs alone.
+
+Enable **Restore previous tabs on startup** in the Terminal menu or use
+`--restore-session` to resume a saved session. With restoration enabled,
+Ctrl+Shift+Q saves the tabs and their working directories in
+`$XDG_STATE_HOME/terminal/session` or `~/.local/state/terminal/session`.
+Closing the last restored tab individually clears that session.
 
 Drag a tab to reorder it. Right-click copies and clears the current selection.
 Shift+right-click opens the terminal context menu with a selection active.

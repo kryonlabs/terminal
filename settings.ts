@@ -12,6 +12,11 @@ export interface Setting {
 export const settings: Setting[] = [
   { key: "shell", label: "Shell", initial: env("SHELL") || "/bin/sh" },
   { key: "working_directory", label: "Working directory", initial: "" },
+  {
+    key: "restore_session",
+    label: "Restore previous tabs on startup",
+    initial: "false"
+  },
   { key: "command", label: "Startup command", initial: "" },
   {
     key: "terminal_font",
@@ -109,7 +114,7 @@ export interface LaunchTab {
 
 export interface Launch {
   tabs: LaunchTab[];
-  restore: boolean;
+  sessionEligible: boolean;
   menubar: boolean;
   toolbar: boolean;
   width: number;
@@ -364,7 +369,7 @@ export function launchOptions(): Launch {
   let tab = defaultTab("");
   const launch: Launch = {
     tabs: [tab],
-    restore: tab.command === "",
+    sessionEligible: tab.command === "",
     menubar: true,
     toolbar: true,
     width: 900,
@@ -379,14 +384,18 @@ export function launchOptions(): Launch {
     const arg = args[i];
     const separator = arg.indexOf("=");
     const flag = separator < 0 ? arg : arg.slice(0, separator);
+    if (flag === "--restore-session" && separator < 0) {
+      overrides["restore_session"] = "true";
+      continue;
+    }
     if (flag === "--tab" || flag === "--window") {
-      launch.restore = false;
+      launch.sessionEligible = false;
       tab = defaultTab("");
       launch.tabs.push(tab);
       continue;
     }
     if (flag === "-x" || flag === "--execute") {
-      launch.restore = false;
+      launch.sessionEligible = false;
       let command = "";
       for (let n = i + 1; n < args.length; n++) {
         command += (n > i + 1 ? " " : "") + shellQuote(args[n]);
@@ -414,7 +423,7 @@ export function launchOptions(): Launch {
       continue;
     }
     if (flag === "--hold" || flag === "-H") {
-      launch.restore = false;
+      launch.sessionEligible = false;
       tab.hold = true;
       continue;
     }
@@ -448,19 +457,19 @@ export function launchOptions(): Launch {
     ) {
       const text = separator < 0 ? (args[++i] ?? "") : arg.slice(separator + 1);
       if (flag === "--shell") {
-        launch.restore = false;
+        launch.sessionEligible = false;
         tab.shell = text;
       } else if (
         flag === "--working-directory" ||
         flag === "--default-working-directory"
       ) {
-        launch.restore = false;
+        launch.sessionEligible = false;
         tab.cwd = text;
       } else if (flag === "--title" || flag === "-T") {
-        launch.restore = false;
+        launch.sessionEligible = false;
         tab.title = text;
       } else if (flag === "--command" || flag === "-e") {
-        launch.restore = false;
+        launch.sessionEligible = false;
         tab.command = text;
       } else if (flag === "--geometry") {
         const times = text.indexOf("x");

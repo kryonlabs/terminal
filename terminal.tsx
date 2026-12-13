@@ -143,9 +143,13 @@ function add(spec: LaunchTab, restoreOffset = 0): number {
   return id;
 }
 
+function sessionEnabled(): boolean {
+  return launch.sessionEligible && value("restore_session") === "true";
+}
+
 function shutdown(): void {
   closing = true;
-  if (launch.restore && tabs.value.length) {
+  if (sessionEnabled() && tabs.value.length) {
     const records: SavedTab[] = [];
     for (let index = 0; index < tabs.value.length; index++) {
       const tab = tabs.value[index];
@@ -315,7 +319,7 @@ function frame(now: number): boolean {
     }
     setBackdrop(pool, backdrop, Number(value("background_opacity")));
     let activeId = 0;
-    if (launch.restore) {
+    if (sessionEnabled()) {
       const restored = loadTabs();
       for (let index = 0; index < restored.tabs.length; index++) {
         const spec = restored.tabs[index];
