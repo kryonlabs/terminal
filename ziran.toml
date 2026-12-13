@@ -7,8 +7,9 @@ ui = true
 
 [dependencies]
 "ziran/clipboard" = "latest"
+"ziran/desktop" = "latest"
 "ziran/mui" = "latest"
 "ziran/process" = "latest"
-"ziran/terminal" = "82e8c924c9040dd35089244abe6c63aba310d353"
+"ziran/terminal" = "471d8d1e48f989e56c8b392b161ccd1bfc885e50"
 "ziran/text" = "latest"
 "ziran/ui" = "latest"
