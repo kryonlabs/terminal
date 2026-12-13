@@ -2,9 +2,8 @@ ROOT := ../../..
 BUILD_DIR ?= $(CURDIR)/build
 
 .PHONY: all zx check
-all:
-	mkdir -p $(BUILD_DIR)
-	cd $(ROOT) && ./ziran build apps/kryon/terminal/terminal.tsx --target native -o $(abspath $(BUILD_DIR))/terminal
+all: zx
+	cd $(ROOT) && ./ziran build $(abspath $(BUILD_DIR))/terminal.zx --target native --sdk-from apps/kryon/terminal/terminal.tsx -o $(abspath $(BUILD_DIR))/terminal
 
 zx:
 	mkdir -p $(BUILD_DIR)
