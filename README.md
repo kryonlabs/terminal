@@ -68,6 +68,8 @@ Ctrl+Shift+Q saves the tabs and their working directories in
 `$XDG_STATE_HOME/terminal/session` or `~/.local/state/terminal/session`.
 Closing the last restored tab individually clears that session.
 
+Drag the scrollbar to browse history. Hold Shift while dragging to select
+text in applications such as Vim that handle mouse events themselves.
 Drag a tab to reorder it. Right-click copies and clears the current selection.
 Shift+right-click opens the terminal context menu with a selection active.
 Ctrl-click or Alt-click opens an OSC 8 link, printed HTTP URL or email
@@ -84,6 +86,7 @@ and stops every tab's shell before Terminal exits.
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open or close a tab |
+| Ctrl+Shift+M / F10 | Toggle the menubar or open the File menu |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+Page Up / Ctrl+Page Down | Previous or next tab |
 | Alt+1 through Alt+8 | Switch directly to a tab |
