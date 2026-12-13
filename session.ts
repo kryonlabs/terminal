@@ -6,9 +6,12 @@ export interface SavedTab extends LaunchTab {
   offset: number;
 }
 
+let restoredSession: string | null = null;
+
 export function loadTabs(): { tabs: SavedTab[]; active: number } {
   const defaults = defaultTab("");
-  const lines = (readSession() ?? "").split("\n");
+  const session = readSession();
+  const lines = (session ?? "").split("\n");
   const tabs: SavedTab[] = [];
   let active = 0;
   for (let index = 0; index < lines.length; index++) {
@@ -35,7 +38,15 @@ export function loadTabs(): { tabs: SavedTab[]; active: number } {
         offset > 0 && Math.floor(offset) === offset ? Math.min(2147483647, offset) : 0
     });
   }
+  restoredSession = tabs.length ? session : null;
   return { tabs, active: Math.max(0, Math.min(tabs.length - 1, active)) };
+}
+
+export function forgetRestoredTabs(): void {
+  // A different window may have saved a new set of tabs since launch.
+  if (restoredSession !== null && readSession() === restoredSession) {
+    saveTabs([], 0);
+  }
 }
 
 export function saveTabs(tabs: SavedTab[], active: number): boolean {

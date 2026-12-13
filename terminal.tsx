@@ -50,7 +50,7 @@ import {
   value
 } from "./settings";
 import type { LaunchTab, Setting } from "./settings";
-import { loadTabs, saveTabs } from "./session";
+import { forgetRestoredTabs, loadTabs, saveTabs } from "./session";
 import type { SavedTab } from "./session";
 import "./terminal.css";
 
@@ -214,6 +214,7 @@ function closeTab(id: number): void {
   }
   tabs.value = remaining;
   if (!remaining.length) {
+    forgetRestoredTabs();
     quit();
   } else if (active.value === id) {
     activate(remaining[Math.min(index, remaining.length - 1)].id);

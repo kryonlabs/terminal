@@ -59,7 +59,10 @@ Set Ambiguous character width to `narrow` or `wide`, or pass
 
 Ctrl+Shift+Q saves the open tabs and their working directories. An ordinary
 launch restores them from `$XDG_STATE_HOME/terminal/session`, or
-`~/.local/state/terminal/session`.
+`~/.local/state/terminal/session`. Closing the tabs individually or exiting
+their shells clears that restored session when the last tab closes. The next
+launch starts fresh. Opening a directory from Explorer leaves the saved tabs
+alone.
 
 Drag a tab to reorder it. Right-click copies and clears the current selection.
 Shift+right-click opens the terminal context menu with a selection active.
