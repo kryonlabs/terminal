@@ -18,18 +18,18 @@ Restore the locked packages from the app directory, then build from the
 Ziran root.
 
 ```sh
-(cd apps/kryon/terminal && ../../../ziran install)
-make -C apps/kryon/terminal
+(cd ../kryon/terminal && ../../ziran/ziran install)
+make -C ../kryon/terminal
 ```
 
 ```sh
-make -C apps/kryon/terminal check
-apps/kryon/terminal/build/terminal
-apps/kryon/terminal/build/terminal --working-directory /tmp --tab -T Monitor -e htop
+make -C ../kryon/terminal check
+../kryon/terminal/build/terminal
+../kryon/terminal/build/terminal --working-directory /tmp --tab -T Monitor -e htop
 ```
 
-To build the portable image, run `make -C apps/kryon/terminal zx`. Launch it
-with `../../../ziran run build/terminal.zx` from this app directory so the
+To build the portable image, run `make -C ../kryon/terminal zx`. Launch it
+with `../../ziran/ziran run build/terminal.zx` from this app directory so the
 locked host providers are restored. The same ZX format supports the browser,
 where local sessions remain unavailable until a PTY and drawing provider is
 supplied. The app displays that capability reason and disables session actions.
@@ -40,7 +40,7 @@ root with the image as its provider profile. This selects the bindings
 from the app's locked packages.
 
 ```sh
-make runner-web RUNNER_PROFILE=apps/kryon/terminal/build/terminal.zx
+make runner-web RUNNER_PROFILE=../kryon/terminal/build/terminal.zx
 ```
 
 Serve the runner files under `build/` and the unchanged `terminal.zx` at the
