@@ -27,7 +27,6 @@ import {
   scrollOffset as terminalScrollOffset,
   key as terminalKey
 } from "ziran/terminal/terminal";
-import type { Backdrop } from "ziran/terminal/terminal";
 import { Dialog, DialogActions, DialogBody } from "ziran/ui/dialog";
 import { Popover } from "ziran/ui/popover";
 import { Menu } from "ziran/mui/menu";
@@ -96,7 +95,7 @@ const mouseHidden = signal(false);
 let time = 0;
 let lastInput = 0;
 let primary = "";
-let backdrop: Backdrop | null = null;
+let backdrop: ReturnType<typeof loadBackdrop> | null = null;
 let pointerHeld = false;
 let linkPressed = false;
 let clickCount = 0;
@@ -348,7 +347,7 @@ function frame(now: number): boolean {
       continue;
     }
     if (tab.restoreOffset) {
-      terminalScroll(pool, tab.id, tab.restoreOffset);
+      terminalScroll(pool, tab.id, tab.restoreOffset, false);
       tab.restoreOffset = 0;
     }
     if (state.clipboard !== null) {
@@ -898,7 +897,7 @@ function wheel(event: WheelEvent): boolean {
   if (active.value && event.deltaY) {
     const up = event.deltaY < 0;
     if (!point(event, 5, up ? 4 : 5)) {
-      terminalScroll(pool, active.value, up ? 3 : -3);
+      terminalScroll(pool, active.value, up ? 3 : -3, false);
     }
   }
   return true;
