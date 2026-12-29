@@ -64,6 +64,12 @@ export const settings: Setting[] = [
     hint: "block, underline or bar"
   },
   {
+    key: "initial_title",
+    label: "Initial title",
+    initial: "Terminal",
+    hint: "%d, %D, %w or %#"
+  },
+  {
     key: "dynamic_title_mode",
     label: "Dynamic title mode",
     initial: "append",
@@ -412,7 +418,8 @@ export function launchOptions(): Launch {
     if (arg === "--window" && i > 1) {
       launch.sessionEligible = false;
       const next: string[] = [];
-      if (defaultDirectory) next.push("--default-working-directory=" + defaultDirectory);
+      if (defaultDirectory)
+        next.push("--default-working-directory=" + defaultDirectory);
       for (let n = i + 1; n < args.length; n++) next.push(args[n]);
       launch.windows.push(next);
       break;

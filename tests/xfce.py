@@ -26,8 +26,16 @@ def check(program, expected, args):
 
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(HOME=home, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home,
-                      SHELL='/bin/sh')
+                      ZX_NAMESPACE_ROOT=home, SHELL='/bin/sh')
     for program in ['xfce4-terminal', 'build/terminal']:
+        check(program, f'1 {os.path.basename(home)} {home} Untitled %z %',
+              ['--working-directory', home, '-T', '%# %d %D %w %z %'])
+        check(program, '2 child', ['--tab', '-T', '%# %w', '-x', 'sh', '-c',
+                                  'printf "\\033]0;child\\007"; sleep 10'])
+        check(program, '1-' + os.path.basename(home) + ' - hello',
+              ['--working-directory', home, '--initial-title', '%#-%d',
+               '--dynamic-title-mode', 'after', '-x', 'sh', '-c',
+               'printf "\\033]0;hello\\007"; sleep 10'])
         first = ['-T', 'First', '-H', '-e', 'true']
         second = ['--tab', '-T', 'Second', '-H', '-e', 'true']
         check(program, 'Second', first + second)

@@ -19,7 +19,7 @@ def title(expected):
 
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(HOME=home, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home,
-                      SHELL='/bin/sh')
+                      ZX_NAMESPACE_ROOT=home, SHELL='/bin/sh')
     output = Path(home) / 'input'
     with sp.Popen(['build/terminal', '-T', 'Input', '--working-directory', home,
                    '-e', 'cat > input']) as app:
@@ -47,6 +47,12 @@ with tempfile.TemporaryDirectory() as home:
                     clip.wait(timeout=3)
             keys('ctrl+shift+s', 'ctrl+a', 'x', 'Return')
             title('x')
+            keys('ctrl+shift+t')
+            sp.check_call(['xdotool', 'mousemove', '--window', win, '15', '43',
+                           'click', '--repeat', '2', '--delay', '110', '1'])
+            time.sleep(.3)
+            keys('ctrl+a', 'y', 'Return')
+            title('y')
             keys('ctrl+shift+q')
             assert app.wait(timeout=4) == 0
         finally:

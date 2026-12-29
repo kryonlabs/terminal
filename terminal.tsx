@@ -58,6 +58,7 @@ interface Tab {
   id: number;
   title: string;
   manualTitle: string;
+  titleDirectory: string;
   readOnly: boolean;
   hold: boolean;
   status: number;
@@ -107,6 +108,9 @@ let clickX = 0;
 let clickY = 0;
 let clickSession = 0;
 let dragTab = 0;
+let tabClick = 0;
+let tabClickTime = -1000;
+let nextDirectoryCheck = 0;
 let initialized = false;
 let pointerInside = false;
 let closing = false;
@@ -152,6 +156,7 @@ function add(spec: LaunchTab, restoreOffset = 0): number {
     id,
     title: "",
     manualTitle: spec.title,
+    titleDirectory: env("TAIJI_ROOT") ? (env("TAIJI_DIRECTORY") ?? "") : spec.cwd,
     readOnly: false,
     hold: spec.hold,
     status: -1,
@@ -290,6 +295,7 @@ function moveTab(event: PointerEvent): void {
       }
     }
   }
+  if (from !== to) tabClick = 0;
   reorder(from, to);
 }
 
@@ -316,8 +322,37 @@ function endTabDrag(): void {
   dragTab = 0;
 }
 
+function titlePattern(tab: Tab): string {
+  return tab.manualTitle || tab.launch.initialTitle || value("initial_title");
+}
+
+function expandTitle(tab: Tab, pattern: string): string {
+  if (pattern.indexOf("%") < 0) return pattern;
+  let result = "";
+  for (let index = 0; index < pattern.length; index++) {
+    const character = pattern.charAt(index);
+    if (character !== "%") {
+      result += character;
+      continue;
+    }
+    const token = pattern.charAt(index + 1);
+    if (token === "#") result += String(tab.id);
+    else if (token === "w") result += tab.title || "Untitled";
+    else if (token === "D") result += tab.titleDirectory;
+    else if (token === "d") {
+      const path = tab.titleDirectory;
+      result += path === "/" ? path : path.slice(path.lastIndexOf("/") + 1);
+    } else {
+      result += "%";
+      continue;
+    }
+    index++;
+  }
+  return result;
+}
+
 function title(tab: Tab): string {
-  const base = tab.manualTitle || tab.launch.initialTitle || "Terminal";
+  const base = expandTitle(tab, titlePattern(tab));
   const mode = tab.launch.titleMode || value("dynamic_title_mode");
   if (!tab.title || mode === "ignore" || tab.manualTitle) {
     return base;
@@ -389,11 +424,23 @@ function frame(now: number): boolean {
     return true;
   }
   let changed = appearanceChanged;
+  const checkDirectory = now >= nextDirectoryCheck && !env("TAIJI_ROOT");
+  if (checkDirectory) nextDirectoryCheck = now + 500;
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
     const state = terminalPoll(pool, tab.id);
     if (!state) {
       continue;
+    }
+    if (checkDirectory) {
+      const pattern = titlePattern(tab);
+      if (pattern.indexOf("%d") >= 0 || pattern.indexOf("%D") >= 0) {
+        const path = terminalDirectory(pool, tab.id);
+        if (path && path !== tab.titleDirectory) {
+          tab.titleDirectory = path;
+          changed = true;
+        }
+      }
     }
     if (tab.restoreOffset) {
       terminalScroll(pool, tab.id, tab.restoreOffset, false);
@@ -1385,7 +1432,7 @@ export default (
               aria-selected={tab.id === active.value}
               aria-controls="terminal-pane"
               onClick={() => {
-                activate(tab.id);
+                if (!dialog.value) activate(tab.id);
               }}
               pointerMiddle={true}
               onPointerDown={(event: PointerEvent) => {
@@ -1393,7 +1440,14 @@ export default (
                   closeTab(tab.id);
                 } else if (event.button === 0) {
                   activate(tab.id);
-                  dragTab = tab.id;
+                  if (tabClick === tab.id && time - tabClickTime < 400) {
+                    tabClick = 0;
+                    beginDialog("rename");
+                  } else {
+                    tabClick = tab.id;
+                    tabClickTime = time;
+                    dragTab = tab.id;
+                  }
                 }
               }}
               onPointerMove={moveTab}

@@ -24,6 +24,7 @@ make -C ../../kryon/terminal
 
 ```sh
 make -C ../../kryon/terminal check
+export ZX_NAMESPACE_ROOT=/
 ../../kryon/terminal/build/terminal
 ../../kryon/terminal/build/terminal --working-directory /tmp --tab -T Monitor -e htop
 ```
@@ -110,6 +111,11 @@ sets the default for subsequent tabs. `--working-directory` overrides one tab.
 `none`). `-T` fixes a title. Use `--color-text` and `--color-bg` with `#RRGGBB`
 per tab. `--font 'Monospace 12'` and `--zoom` from -7 to 7 apply to the window.
 
+Double-click a tab to edit its title. `-T`, **Set Title**, **Initial title** and
+`--initial-title` expand `%d` to the current folder name, `%D` to its full path,
+`%w` to the title supplied by the shell, and `%#` to the session number.
+Taiji uses the virtual directory from `TAIJI_DIRECTORY`.
+
 Undo Close Tab opens a fresh shell in the previous folder without replaying
 commands. Read-only mode blocks keyboard, paste and mouse input to the shell
 while allowing selection and scrolling. Ctrl+Enter confirms a multiline paste.
@@ -123,8 +129,9 @@ xclip and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
 of both PTYs. It does not launch Rill or replace the installed image.
 
-On Linux, separate windows use the Ziran desktop action provider and require
-`ZX_NAMESPACE_ROOT=/` in the desktop session. Taiji keeps its restricted root.
+The Linux namespace provider requires an explicit `ZX_NAMESPACE_ROOT` at
+launch. Use `/` in a full desktop session for the Ziran desktop action provider
+and separate windows. Taiji keeps its restricted root.
 Ctrl+Shift+N there uses the `terminal` launcher on Taiji's PATH and the virtual
 folder supplied by `TAIJI_DIRECTORY`. This also works when the runner receives
 the image through `/proc/self/fd/N`. The launcher must be installed alongside
