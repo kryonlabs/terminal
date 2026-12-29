@@ -4,7 +4,7 @@ Kryon Terminal is a Ziran desktop app. Each tab runs a shell or command in
 its own pseudoterminal. The app owns the window, tabs, menus and profile
 editor. Ziran's `terminal` module runs VT emulation, the screen grid, history,
 selection, search and input policy in portable C99/ZX. The typed `TerminalView`
-displays changed rows through the host drawing provider; Linux supplies PTY I/O,
+displays changed rows through the host drawing provider. Linux supplies PTY I/O,
 font metrics and rasterization. System appearance styles the controls separately
 from the user's terminal colors.
 
@@ -14,22 +14,21 @@ The Linux native build needs GTK3/GIO, PangoCairo, Fontconfig and GdkPixbuf with
 headers and `pkg-config` metadata. The pinned libvterm parser compiles into the
 portable image. Set `BUILD_DIR` to select another build directory.
 
-Restore the locked packages from the app directory, then build from the
-Ziran root.
+The locked `ziran/process` package is missing Linux host headers. The native
+build currently needs the canonical module sources linked through
+`ziran.local.toml`. See the [package details](docs/xfce.md#published-packages).
+
+From `kryon/terminal`, restore the dependencies, check the app and build it.
 
 ```sh
-(cd ../../kryon/terminal && ../../ziran/ziran/ziran install)
-make -C ../../kryon/terminal
-```
-
-```sh
-make -C ../../kryon/terminal check
+../../ziran/ziran/ziran install
+make check all
 export ZX_NAMESPACE_ROOT=/
-../../kryon/terminal/build/terminal
-../../kryon/terminal/build/terminal --working-directory /tmp --tab -T Monitor -e htop
+build/terminal
+build/terminal --working-directory /tmp --tab -T Monitor -e htop
 ```
 
-To build the portable image, run `make -C ../../kryon/terminal zx`. Launch it
+To build just the portable image, run `make zx`. Launch it
 with `../../ziran/ziran/ziran run build/terminal.zx` from this app directory so the
 locked host providers are restored. The same ZX format supports the browser,
 where local sessions remain unavailable until a PTY and drawing provider is
@@ -182,14 +181,16 @@ Preferences or Help.
 
 ## Local integration checks
 
-From this directory, run the checks in sequence.
+The [Xfce compatibility report](docs/xfce.md) lists the reference behaviors,
+Taiji launch requirements and remaining gaps. Run the checks in sequence
+from `kryon/terminal`.
 
 ```sh
 make check all
 make compare check-input check-keys check-broadcast check-history check-options \
   check-preferences check-close check-tabs check-appearance check-dropdown \
-  check-mouse check-shortcuts check-layout check-search check-drop check-contents check-windows \
-  check-taiji check-restore
+  check-mouse check-shortcuts check-layout check-search check-drop \
+  check-contents check-windows check-taiji check-restore
 ```
 
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
