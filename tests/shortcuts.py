@@ -85,6 +85,33 @@ def run(first):
                 app.wait(timeout=3)
 
 
+def navigation():
+    config.write_text('shortcut_tab_1=F2\nshortcut_contents=F3\nshortcut_open_menu=F4\n')
+    with sp.Popen(['build/terminal', '--hide-menubar', '--show-toolbar', '-T', 'First',
+                   '--tab', '-T', 'Second', '--working-directory', home, '-x', 'sh', '-c',
+                   'stty raw -echo; cat >bytes']) as app:
+        try:
+            win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
+                                   '--onlyvisible', '--name', '^Second$'], text=True).split()[0]
+            sp.check_call(['xdotool', 'windowfocus', '--sync', win])
+            time.sleep(.45)
+            keys('F1', 'F10')
+            assert data.read_bytes() == b'\x1bOP\x1b[21~', data.read_bytes()
+            keys('F2')
+            assert title(win) == 'First'
+            keys('ctrl+shift+Page_Down', 'F2')
+            assert title(win) == 'Second'
+            keys('F3', 'x', 'Escape', 'F4', 'Return')
+            assert title(win) == 'Terminal', (title(win), data.read_bytes())
+            assert data.read_bytes() == b'\x1bOP\x1b[21~', data.read_bytes()
+            keys('ctrl+shift+q', 'ctrl+Return')
+            assert app.wait(timeout=4) == 0
+        finally:
+            if app.poll() is None:
+                app.terminate()
+                app.wait(timeout=3)
+
+
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(HOME=home, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home,
                       ZX_NAMESPACE_ROOT=home, SHELL='/bin/sh')
@@ -96,4 +123,5 @@ with tempfile.TemporaryDirectory() as home:
     reference()
     run(True)
     run(False)
+    navigation()
     print('Conflicts rejected, new shortcut persisted, clear and reset restored shell input')

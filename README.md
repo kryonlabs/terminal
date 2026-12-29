@@ -115,8 +115,8 @@ Press F1 or use **Help → Contents** to open local instructions. Choose
 Press the new key combination and Enter. Backspace clears the assignment
 and Delete restores its default. A shortcut already in use must be cleared
 before assigning it to another action. The menus show the current bindings.
-F1, F10, menu mnemonics, Alt+1 through Alt+9 and Shift history keys are
-reserved. The table shows the defaults.
+The help, File menu and direct tab shortcuts can also be reassigned. Menu
+mnemonics and Shift history keys are reserved. The table shows the defaults.
 
 | Shortcut | Action |
 | --- | --- |
@@ -166,7 +166,9 @@ Taiji uses the virtual directory from `TAIJI_DIRECTORY`.
 Undo Close Tab opens a fresh shell in the previous folder without replaying
 commands. Read-only mode blocks keyboard, paste and mouse input to the shell
 while allowing selection and scrolling. Ctrl+Enter confirms a multiline paste.
-Escape cancels it. The View menu toggles the toolbar independently of tabs.
+Escape cancels it. The View menu toggles the toolbar independently of tabs. The toolbar can
+open tabs and windows, copy and paste, search text, switch tabs and open
+Preferences or Help.
 
 ## Local integration checks
 

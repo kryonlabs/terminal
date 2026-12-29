@@ -75,7 +75,7 @@ interface Tab {
 interface MenuItem {
   id: string;
   label: string;
-  kind?: "separator" | "radio";
+  kind?: "separator" | "radio" | "checkbox";
   checked?: boolean;
   link?: boolean;
   disabled?: boolean;
@@ -989,10 +989,15 @@ function menuItems(id: string, items: MenuItem[]): MenuItem[] {
   const actions: MenuItem[] = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    const label = item.id === "contents" && value("disable_help_shortcut") !== "true"
-      ? "Contents    F1"
-      : shortcutLabel(item.id, item.label);
-    actions.push(label === item.label ? item : { id: item.id, label, disabled: item.disabled });
+    const label = item.id === "contents" && value("disable_help_shortcut") === "true" &&
+      value("shortcut_contents") === "F1" ? item.label : shortcutLabel(item.id, item.label);
+    if (item.id === "menubar" || item.id === "toolbar" || item.id === "read-only") {
+      const checked = item.id === "menubar" ? menubar.value :
+        item.id === "toolbar" ? toolbar.value : readOnly();
+      actions.push({ id: item.id, label, kind: "checkbox", checked, disabled: item.disabled });
+    } else {
+      actions.push(label === item.label ? item : { id: item.id, label, disabled: item.disabled });
+    }
   }
   return id === "tabs" ? tabItems(actions) : actions;
 }
@@ -1003,11 +1008,11 @@ function tabItems(actions: MenuItem[]): MenuItem[] {
   items.push(separator);
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
-    const shortcut = index < 9 ? `    Alt+${index + 1}` : "";
     const name = title(tab);
+    const label = name.length > 24 ? name.slice(0, 23) + "…" : name;
     items.push({
       id: `go-${tab.id}`,
-      label: (name.length > 24 ? name.slice(0, 23) + "…" : name) + shortcut,
+      label: shortcutLabel(`tab-${index + 1}`, label),
       kind: "radio",
       checked: tab.id === active.value
     });
@@ -1185,35 +1190,30 @@ function key(event: KeyEvent): boolean {
     applySetting();
     return true;
   }
-  if (!dialog.value && !context.value && !menu.value && event.key === "F1" &&
-      !mods(event) && value("disable_help_shortcut") !== "true") {
-    command("contents");
-    return true;
-  }
-  if (!available) {
-    if (event.ctrlKey && event.shiftKey && lowerAscii(event.key) === "q") {
-      quit();
-      return true;
-    }
-    return false;
-  }
-  if (dialog.value || context.value || menu.value) {
-    return false;
-  }
+  if (dialog.value || context.value || menu.value) return false;
   const name = lowerAscii(event.key);
   if (event.ctrlKey || event.altKey || event.shiftKey || event.key.length > 1) {
-    const shortcut = binding(stroke(event));
+    const text = stroke(event);
+    const shortcut = binding(text);
     if (shortcut) {
-      command(shortcut.action);
-      return true;
+      const action = shortcut.action;
+      if (action.slice(0, 4) === "tab-") {
+        // Positions follow the visible order, even after a move or undo.
+        const index = Number(action.slice(4)) - 1;
+        if (index >= 0 && index < tabs.value.length) {
+          activate(tabs.value[index].id);
+          return true;
+        }
+      } else if (action === "open-menu") {
+        if (text !== "F10" || value("disable_menu_shortcut") !== "true") return openMenu("file");
+      } else if (action !== "contents" || text !== "F1" || value("disable_help_shortcut") !== "true") {
+        command(action);
+        return true;
+      }
     }
   }
+  if (!available) return false;
   if (event.altKey && !event.ctrlKey && !event.shiftKey) {
-    const number = "123456789".indexOf(name);
-    if (name.length === 1 && number >= 0 && number < tabs.value.length) {
-      activate(tabs.value[number].id);
-      return true;
-    }
     if (value("disable_menu_mnemonics") !== "true") {
       const mnemonics: Record<string, string> = {
         f: "file",
@@ -1228,9 +1228,6 @@ function key(event: KeyEvent): boolean {
         return openMenu(group);
       }
     }
-  }
-  if (name === "f10" && !mods(event) && value("disable_menu_shortcut") !== "true") {
-    return openMenu("file");
   }
   if (!active.value) {
     return false;
@@ -1783,6 +1780,18 @@ export default (
         </button>
         <button className="terminal-menu-trigger" onClick={() => command("find")}>
           Find
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("previous-tab")}>
+          Previous Tab
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("next-tab")}>
+          Next Tab
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("preferences")}>
+          Preferences
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("contents")}>
+          Help
         </button>
       </div>
       <div

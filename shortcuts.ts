@@ -52,8 +52,14 @@ export const shortcuts: Shortcut[] = [
   shortcut("previous-tab", "Previous Tab", "Ctrl+Shift+Tab"),
   shortcut("next-tab", "Next Tab (alternate)", "Ctrl+PageDown", "_alt"),
   shortcut("previous-tab", "Previous Tab (alternate)", "Ctrl+PageUp", "_alt"),
+  shortcut("open-menu", "Open File Menu", "F10"),
+  shortcut("contents", "Help Contents", "F1"),
   shortcut("about", "About Terminal")
 ];
+
+for (let position = 1; position <= 9; position++) {
+  shortcuts.push(shortcut(`tab-${position}`, `Go to Tab ${position}`, `Alt+${position}`));
+}
 
 // Use the same spelling for captured events, configuration and menu labels.
 // Plus usually requires Shift, and some layouts deliver '=' for the same key.
@@ -81,13 +87,13 @@ export function validStroke(text: string): boolean {
   if (key.slice(0, 6) === "Shift+") key = key.slice(6);
   if (key.charAt(0) === "F" && key.length > 1) {
     const number = Number(key.slice(1));
-    return number >= 1 && number <= 24 && "F" + number === key && text !== "F1" && text !== "F10";
+    return number >= 1 && number <= 24 && "F" + number === key;
   }
   if (key === text) return false;
   if (text === "Shift+Home" || text === "Shift+End" || text === "Shift+ArrowUp" ||
       text === "Shift+ArrowDown" || text === "Shift+PageUp" || text === "Shift+PageDown")
     return false;
-  if (text.length === 5 && text.slice(0, 4) === "Alt+" && "123456789FEVTAH".indexOf(key) >= 0)
+  if (text.length === 5 && text.slice(0, 4) === "Alt+" && "FEVTAH".indexOf(key) >= 0)
     return false;
   if (key.length === 1) {
     if (text.slice(0, 6) === "Shift+") return false;

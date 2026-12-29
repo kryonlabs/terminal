@@ -15,6 +15,6 @@
 - Search preferences from Edit or --preferences and choose window and tab controls.
 - Adjust drop-down size, position, tabs and borders, and open new tabs next to the current one.
 - Right-click tabs for actions, configure pane clicks, and reveal a hidden menubar temporarily with F10.
-- Edit keyboard shortcuts in Preferences and send unassigned Ctrl+letter keys to the shell.
+- Edit shortcuts for commands, menus and tab positions, and send unassigned Ctrl+letter keys to the shell.
 - Choose a default grid size, slim tabs and a tab strip on any edge of the window.
-- Open local help and keyboard shortcuts from F1 or the Help menu.
+- Open local help from F1 or Help, and switch tabs or open Preferences and Help on the toolbar.
