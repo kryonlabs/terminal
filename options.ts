@@ -31,8 +31,11 @@ Appearance
   --zoom LEVEL                      Set the zoom level from -7 to 7
   --geometry COLSxROWS[+X+Y]        Request the grid size and window position
   -I, --icon NAME_OR_PATH           Set a theme icon or absolute image path
-  --class NAME                      Set the X11 window class
-  --fullscreen, --maximize, --drop-down
+  --class NAME, --role NAME         Set the X11 window class and role
+  --display NAME                    Open this window on another X11 display
+  --default-display NAME            Set the display of windows without their own
+  --startup-id ID                   Complete this startup notification
+  --fullscreen, --maximize, --minimize, --drop-down
   --show-menubar, --hide-menubar, --show-toolbar, --hide-toolbar
   --show-borders, --hide-borders
 

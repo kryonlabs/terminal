@@ -31,6 +31,7 @@ or personal profile is needed.
 | `check-layout` | Read the default 80-column, 24-row PTY grid with the menubar visible |
 | `check-dropdown` | Measure the default drop-down on a private 1280×1024 screen |
 | `check-shortcuts` | Compare unbound control letters including Ctrl+Shift+Y, Ctrl+I, Ctrl+J, Ctrl+M and Ctrl+Alt+Y in raw mode |
+| `check-manager` | Under a private xfwm4, read `WM_WINDOW_ROLE`, the minimized start, `--display` and fullscreen from `--fullscreen` and F11. For Kryon, also toggle the borders and read `_NET_STARTUP_ID` |
 | `check-windows` | Find two distinct window titles from a single `--window` invocation, also using the ZX runner for Kryon |
 
 ## Kryon-specific checks
@@ -134,5 +135,5 @@ Find operates on logical lines, with a limit of 1,048,576 UTF-16 units per line.
 | Area | Remaining difference or dependency |
 | --- | --- |
 | Child processes | Moving a live PTY to a separate window remains unsupported. Undo starts a new shell. |
-| Window behavior | Runtime decoration and fullscreen changes, minimized startup, display selection, window role and startup notification need host support. Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
+| Window behavior | Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
 | Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |

@@ -1,5 +1,6 @@
 # Unreleased
 
+- Toggle fullscreen with F11, toggle window borders, start minimized and set the X11 role, display and startup ID.
 - Choose one of 46 character encodings per tab or as the default for reading and typing text.
 - Copy styled text as HTML and share the X11 primary selection with other windows.
 - Accept named and extended hex colors and reject invalid colors and blank desktop commands.

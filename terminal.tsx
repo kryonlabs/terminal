@@ -1,4 +1,4 @@
-import { bounds, focus, monitorBounds, setWindowBounds, signal } from "ziran";
+import { bounds, focus, monitorBounds, native, setWindowBounds, signal, viewport } from "ziran";
 import type { KeyEvent, PointerEvent, WheelEvent } from "ziran";
 import { trim } from "ziran/text/ascii";
 import {
@@ -114,6 +114,8 @@ const tabPosition = signal(value("tab_position"));
 const slimTabs = signal(value("slim_tabs") === "true");
 const toolbar = signal(launch.toolbar);
 const menubar = signal(launch.menubar);
+const borders = signal(launch.borders);
+const control = native("window.control") as (action: string) => boolean;
 const context = signal(false);
 const contextLink = signal("");
 const tabContext = signal(false);
@@ -1186,6 +1188,8 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
     items: [
       { id: "toolbar", label: "Toggle Toolbar" },
       { id: "menubar", label: "Toggle Menubar" },
+      { id: "borders", label: "Toggle Window Borders" },
+      { id: "fullscreen", label: "Toggle Fullscreen" },
       separator,
       { id: "zoom-in", label: "Zoom In" },
       { id: "zoom-out", label: "Zoom Out" },
@@ -1243,6 +1247,10 @@ function menuItems(id: string, items: MenuItem[]): MenuItem[] {
       const disabled = index < 0 || readOnly() ||
         (item.id === "relaunch" ? tabs.value[index].status < 0 : tabs.value[index].status >= 0);
       actions.push({ id: item.id, label, disabled });
+    } else if (item.id === "fullscreen" || item.id === "borders") {
+      const checked = item.id === "borders" ? borders.value : viewport().fullscreen;
+      const disabled = item.disabled || (item.id === "fullscreen" && !canFullscreen());
+      actions.push({ id: item.id, label, kind: "checkbox", checked, disabled });
     } else if (item.id === "menubar" || item.id === "toolbar" || item.id === "read-only") {
       const checked = item.id === "menubar" ? menubar.value :
         item.id === "toolbar" ? toolbar.value : readOnly();
@@ -1270,6 +1278,10 @@ function tabItems(actions: MenuItem[]): MenuItem[] {
     });
   }
   return items;
+}
+
+function canFullscreen(): boolean {
+  return !launch.dropdown && control("fullscreenAvailable");
 }
 
 function command(id: string): void {
@@ -1355,6 +1367,14 @@ function command(id: string): void {
   }
   if (id === "menubar") {
     menubar.value = !menubar.value;
+    return;
+  }
+  if (id === "borders") {
+    if (control(borders.value ? "clientFrame" : "systemFrame")) borders.value = !borders.value;
+    return;
+  }
+  if (id === "fullscreen") {
+    if (canFullscreen()) control("toggleFullscreen");
     return;
   }
   if (id === "quit") {
@@ -2093,6 +2113,9 @@ export default (
   <window
     title={windowTitle()}
     windowClass={launch.windowClass}
+    windowRole={launch.role}
+    startupId={launch.startupId}
+    display={launch.display}
     windowIcon={windowArtwork && windowArtwork.ok ? windowArtwork.image : undefined}
     w={launch.preferences ? 590 : launch.width}
     h={launch.preferences ? 580 : launch.dropdown ? Math.min(launch.height, 420) : launch.height}
@@ -2101,6 +2124,8 @@ export default (
     alwaysOnTop={launch.dropdown && value("dropdown_keep_above") === "true"}
     maximized={launch.maximize && !launch.dropdown}
     fullscreen={launch.fullscreen && !launch.dropdown}
+    minimized={launch.minimize && !launch.dropdown}
+    utility={launch.dropdown}
     onCloseRequest={requestClose}
   >
     <main

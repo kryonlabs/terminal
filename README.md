@@ -120,8 +120,9 @@ instead. Use the context menu on a link to open it or copy its address.
 active monitor at 80 percent of its width and 50 percent of its height.
 Preferences controls both dimensions, horizontal and vertical placement,
 borders, tab visibility and whether the window stays above others. Position
-percentages measure the free space left after sizing the window. `--maximize`, `--fullscreen` and
-`--hide-borders` set the initial window state. With Auto-hide mouse enabled in
+percentages measure the free space left after sizing the window. `--maximize`, `--fullscreen`,
+`--minimize` and `--hide-borders` set the initial window state. **View → Toggle
+Fullscreen** and **Toggle Window Borders** change it later. With Auto-hide mouse enabled in
 the Terminal menu, typing in the terminal hides the pointer until it moves or a
 button is pressed. Closing the window saves the session as Ctrl+Shift+Q does
 and stops every tab's shell before Terminal exits.
@@ -154,6 +155,7 @@ mnemonics and Shift history keys are reserved. The table shows the defaults.
 | Shift+Page Up / Shift+Page Down | Scroll one page |
 | Ctrl++ / Ctrl+- / Ctrl+0 | Zoom in, out or reset |
 | Ctrl+Shift+wheel | Zoom in or out |
+| F11 | Toggle fullscreen |
 
 In **Find**, enter text and press Enter to select the newest match. Enter or
 Alt+P moves to the previous match, including matches on the same line. Alt+N
@@ -173,7 +175,10 @@ can be joined, as in `-HTBuild -x make`. A standalone `--` stops option parsing.
 single command string with quoting. Neither expands variables or runs shell
 redirections. Pass a shell explicitly when needed. Use **Relaunch Command**
 to run a finished `--hold` command again in the same tab.
-Use `--class NAME` to set the X11 window class. `-I` or `--icon` accepts a
+Use `--class NAME` and `--role NAME` to set the X11 window class and role.
+`--display NAME` opens a window on another X11 display and `--default-display`
+does so for every window without its own. `--startup-id ID` completes a startup
+notification, which otherwise comes from `DESKTOP_STARTUP_ID`. `-I` or `--icon` accepts a
 system icon name or an absolute image path within the current namespace.
 **Default window size** sets the starting grid in columns and rows. It starts
 at `80x24`. An explicit `--geometry 80x24+37+53` requests 80 columns and 24 rows at the given offset.

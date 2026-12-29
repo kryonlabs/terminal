@@ -184,7 +184,11 @@ export interface Launch {
   borders: boolean;
   maximize: boolean;
   fullscreen: boolean;
+  minimize: boolean;
   windowClass?: string;
+  role?: string;
+  startupId?: string;
+  display?: string;
   icon?: string;
   offsetX?: string;
   offsetY?: string;
@@ -541,9 +545,11 @@ export function launchOptions(): Launch {
     dropdown: false,
     borders: value("show_borders") === "true",
     maximize: value("maximize_default") === "true",
-    fullscreen: false
+    fullscreen: false,
+    minimize: false
   };
   let requestedGeometry = "";
+  let defaultDisplay = "";
   let defaultDirectory = "";
   let explicitDirectory = false;
   const args = launchWords();
@@ -575,6 +581,9 @@ export function launchOptions(): Launch {
       const next: string[] = [];
       if (defaultDirectory)
         next.push("--default-working-directory=" + defaultDirectory);
+      // The window inherits this one's display unless told otherwise.
+      if (defaultDisplay || launch.display)
+        next.push("--default-display=" + (defaultDisplay || env("DISPLAY") || ""));
       for (let n = i + 1; n < args.length; n++) next.push(args[n]);
       launch.windows.push(next);
       break;
@@ -631,6 +640,10 @@ export function launchOptions(): Launch {
       launch.fullscreen = true;
       continue;
     }
+    if (flag === "--minimize") {
+      launch.minimize = true;
+      continue;
+    }
     if (flag === "--hold" || flag === "-H") {
       launch.sessionEligible = false;
       tab.hold = true;
@@ -659,6 +672,10 @@ export function launchOptions(): Launch {
     if (
       entry ||
       flag === "--class" ||
+      flag === "--role" ||
+      flag === "--startup-id" ||
+      flag === "--display" ||
+      flag === "--default-display" ||
       flag === "--icon" ||
       flag === "-I" ||
       flag === "--default-working-directory" ||
@@ -678,6 +695,14 @@ export function launchOptions(): Launch {
       const text = shortValue ? arg.slice(2) : separator < 0 ? args[++i] : arg.slice(separator + 1);
       if (flag === "--class") {
         if (text) launch.windowClass = text;
+      } else if (flag === "--role") {
+        launch.role = text || undefined;
+      } else if (flag === "--startup-id") {
+        launch.startupId = text || undefined;
+      } else if (flag === "--display") {
+        launch.display = text || undefined;
+      } else if (flag === "--default-display") {
+        defaultDisplay = text;
       } else if (flag === "--icon" || flag === "-I") {
         launch.icon = text;
       } else if (flag === "--shell") {
@@ -746,6 +771,8 @@ export function launchOptions(): Launch {
       optionError(`Unknown option ${flag}. See --help for supported options.`);
     }
   }
+  if (!launch.display && defaultDisplay) launch.display = defaultDisplay;
+  if (launch.dropdown && !launch.role) launch.role = "terminal-dropdown";
   const base = Number(value("font_size"));
   let size = base;
   for (let step = 0; step < Math.abs(launch.zoom); step++) {

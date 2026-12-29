@@ -39,6 +39,8 @@ export const shortcuts: Shortcut[] = [
   shortcut("previous-match", "Find Previous", "Ctrl+Shift+B"),
   shortcut("toolbar", "Toggle Toolbar"),
   shortcut("menubar", "Toggle Menubar", "Ctrl+Shift+M"),
+  shortcut("borders", "Toggle Window Borders"),
+  shortcut("fullscreen", "Toggle Fullscreen", "F11"),
   shortcut("zoom-in", "Zoom In", "Ctrl++"),
   shortcut("zoom-out", "Zoom Out", "Ctrl+-"),
   shortcut("zoom-reset", "Normal Size", "Ctrl+0"),
