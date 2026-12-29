@@ -138,6 +138,11 @@ mnemonics and Shift history keys are reserved. The table shows the defaults.
 | Shift+Page Up / Shift+Page Down | Scroll one page |
 | Ctrl++ / Ctrl+- / Ctrl+0 | Zoom in, out or reset |
 
+In **Find**, enter text and press Enter to select the newest match. Enter or
+Alt+P moves back through matching rows. Alt+N moves forward. The search ignores
+case and wraps through scrollback. Escape closes Find and leaves the match
+selected for copying.
+
 ## Launching windows and tabs
 
 `--help`, `--version` and `--color-table` print to standard output and exit.
@@ -178,7 +183,7 @@ From this directory, run the checks in sequence.
 make check all
 make compare check-input check-broadcast check-history check-options \
   check-preferences check-close check-tabs check-appearance check-dropdown \
-  check-mouse check-shortcuts check-layout check-drop check-contents check-windows \
+  check-mouse check-shortcuts check-layout check-search check-drop check-contents check-windows \
   check-taiji check-restore
 ```
 

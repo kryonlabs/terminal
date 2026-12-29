@@ -105,6 +105,7 @@ let editingPreferences = false;
 const input = signal("");
 const message = signal("");
 const query = signal("");
+let matchSession = 0;
 const notice = signal(available ? "" : support.reason);
 const windowArtwork = launch.icon
   ? launch.icon.charAt(0) === "/"
@@ -664,17 +665,34 @@ function closeDialog(): void {
 }
 
 function search(direction: number, text: string): void {
-  if (active.value && text) {
-    query.value = text;
-    if (terminalFind(pool, active.value, text, direction)) {
-      closeDialog();
+  const id = active.value;
+  if (!id || !text) return;
+  const start = matchSession !== id || query.value !== text;
+  const offset = start ? terminalScrollOffset(pool, id) : 0;
+  if (start) {
+    // Find wraps from the row after or before the selection. Anchor at the
+    // opposite edge so a new query starts at the end or start of history.
+    if (direction < 0) {
+      terminalScroll(pool, id, 1000000000);
+      terminalPointer(pool, id, 0, 0, 6, 0, 0);
     } else {
-      if (!dialog.value) {
-        beginDialog("find");
-      }
-      message.value = "No matching text.";
+      terminalPointer(pool, id, 0, 0, 3, 0, 0);
     }
   }
+  query.value = text;
+  if (terminalFind(pool, id, text.toLowerCase(), direction)) {
+    matchSession = id;
+    message.value = "";
+  } else {
+    if (start) {
+      terminalPointer(pool, id, 0, 0, 4, 0, 0);
+      terminalScroll(pool, id, offset - terminalScrollOffset(pool, id));
+    }
+    matchSession = 0;
+    if (!dialog.value) beginDialog("find");
+    message.value = "No matching text.";
+  }
+  if (dialog.value === "find") focus("terminal-dialog-input");
 }
 
 // Send literal text even in bracketed paste mode. The VT accepts up to
@@ -810,7 +828,8 @@ function applySetting(): void {
     return;
   }
   if (id === "find") {
-    search(1, input.value);
+    if (input.value) search(-1, input.value);
+    else closeDialog();
     return;
   }
   if (id === "about") {
@@ -1170,6 +1189,18 @@ function openMenu(id: string): boolean {
 }
 
 function key(event: KeyEvent): boolean {
+  if (dialog.value === "find") {
+    const text = stroke(event);
+    const shortcut = binding(text);
+    if (text === "Alt+P" || (shortcut && shortcut.action === "previous-match")) {
+      search(-1, input.value);
+      return true;
+    }
+    if (text === "Alt+N" || (shortcut && shortcut.action === "next-match")) {
+      search(1, input.value);
+      return true;
+    }
+  }
   if (dialog.value === "close-window" && event.altKey) {
     if (lowerAscii(event.key) === "a") {
       closeCurrentOnly();
@@ -1602,7 +1633,8 @@ function terminalDialog() {
           {dialog.value === "preferences" ||
           dialog.value === "about" ||
           dialog.value === "contents" ||
-          dialog.value === "copy-input"
+          dialog.value === "copy-input" ||
+          dialog.value === "find"
             ? "Close"
             : "Cancel"}
         </button>
@@ -1622,7 +1654,16 @@ function terminalDialog() {
           Keyboard Shortcuts
         </button>
         <button
+          when={dialog.value === "find"}
+          disabled={!input.value}
+          className="mui-text"
+          onClick={() => search(1, input.value)}
+        >
+          Next
+        </button>
+        <button
           when={dialog.value !== "about" && dialog.value !== "contents" && dialog.value !== "preferences"}
+          disabled={dialog.value === "find" && !input.value}
           className="mui-filled"
           onClick={applySetting}
         >
@@ -1635,7 +1676,7 @@ function terminalDialog() {
                 : dialog.value === "close-others"
                   ? "Close Other Tabs"
                   : dialog.value === "find"
-                    ? "Find"
+                    ? "Previous"
                     : "Save"}
         </button>
       </DialogActions>
