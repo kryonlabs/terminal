@@ -383,7 +383,7 @@ export function profile(
 export function defaultTab(cwd: string): LaunchTab {
   return {
     shell: env("TAIJI_ROOT") ? env("SHELL") || value("shell") : value("shell"),
-    cwd: cwd || value("working_directory"),
+    cwd: env("TAIJI_ROOT") ? "" : cwd || value("working_directory"),
     command: env("TAIJI_ROOT") ? "" : value("command"),
     title: "",
     hold: false

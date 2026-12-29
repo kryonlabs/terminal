@@ -196,6 +196,7 @@ function shutdown(): void {
         cwd: terminalDirectory(pool, tab.id) || tab.launch.cwd,
         command: tab.launch.command,
         title: tab.manualTitle,
+        titleColor: tab.launch.titleColor,
         hold: false,
         offset: terminalScrollOffset(pool, tab.id)
       });

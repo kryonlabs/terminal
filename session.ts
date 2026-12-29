@@ -1,12 +1,21 @@
 import { readSession, writeSession } from "ziran/terminal/terminal";
-import { decode, defaultTab, encode } from "./settings";
+import { env } from "ziran/process/command";
+import { color, decode, defaultTab, encode } from "./settings";
 import type { LaunchTab } from "./settings";
 
 export interface SavedTab extends LaunchTab {
   offset: number;
 }
 
+// The host state directory may be shared by desktop sessions and several
+// Taiji roots. Unprefixed records belong to the original desktop format.
+const root = env("TAIJI_ROOT");
+const prefix = root ? `taiji\t${encode(root)}\t` : "";
 let restoredSession: string | null = null;
+
+function belongsHere(line: string): boolean {
+  return root ? line.slice(0, prefix.length) === prefix : line.slice(0, 6) !== "taiji\t";
+}
 
 export function loadTabs(): { tabs: SavedTab[]; active: number } {
   const defaults = defaultTab("");
@@ -15,7 +24,8 @@ export function loadTabs(): { tabs: SavedTab[]; active: number } {
   const tabs: SavedTab[] = [];
   let active = 0;
   for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
+    if (!belongsHere(lines[index])) continue;
+    const line = lines[index].slice(prefix.length);
     if (line.slice(0, 7) === "active=") {
       const value = Number(line.slice(7));
       if (Math.floor(value) === value) {
@@ -24,15 +34,16 @@ export function loadTabs(): { tabs: SavedTab[]; active: number } {
       continue;
     }
     const fields = line.split("\t");
-    if (fields.length !== 7 || fields[0] !== "tab" || tabs.length === 64) {
+    if ((fields.length !== 7 && fields.length !== 8) || fields[0] !== "tab" || tabs.length === 64) {
       continue;
     }
     const offset = Number(fields[6]);
     tabs.push({
-      cwd: decode(fields[1]) || defaults.cwd,
-      shell: decode(fields[2]) || defaults.shell,
+      cwd: root ? "" : decode(fields[1]) || defaults.cwd,
+      shell: root ? defaults.shell : decode(fields[2]) || defaults.shell,
       title: fields[4] === "1" ? decode(fields[3]) : "",
-      command: decode(fields[5]),
+      titleColor: fields.length === 8 && color(fields[7]) >= 0 ? fields[7] : "",
+      command: root ? "" : decode(fields[5]),
       hold: false,
       offset:
         offset > 0 && Math.floor(offset) === offset ? Math.min(2147483647, offset) : 0
@@ -50,10 +61,23 @@ export function forgetRestoredTabs(): void {
 }
 
 export function saveTabs(tabs: SavedTab[], active: number): boolean {
-  let text = `active=${active}\n`;
+  const current = readSession();
+  if (current === null) return false;
+  const lines = current.split("\n");
+  let text = "";
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (line && !belongsHere(line)) text += line + "\n";
+  }
+  text += `${prefix}active=${active}\n`;
   for (let index = 0; index < tabs.length; index++) {
-    const { cwd, shell, title, command, offset } = tabs[index];
-    text += `tab\t${encode(cwd)}\t${encode(shell)}\t${encode(title)}\t${title ? 1 : 0}\t${encode(command)}\t${offset}\n`;
+    const { cwd, shell, title, titleColor, command, offset } = tabs[index];
+    // Taiji supplies its shell and virtual directory at launch. Do not turn
+    // a host process directory into a path inside the virtual root.
+    const location = root ? "\t" : `${encode(cwd)}\t${encode(shell)}`;
+    const tint = titleColor ? `\t${titleColor}` : "";
+    text += `${prefix}tab\t${location}\t${encode(title)}\t${title ? 1 : 0}\t`;
+    text += `${root ? "" : encode(command)}\t${offset}${tint}\n`;
   }
   return writeSession(text);
 }

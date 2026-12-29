@@ -76,7 +76,10 @@ Enable **Restore previous tabs on startup** in the Terminal menu or use
 `--restore-session` to resume a saved session. With restoration enabled,
 Ctrl+Shift+Q saves the tabs and their working directories in
 `$XDG_STATE_HOME/terminal/session` or `~/.local/state/terminal/session`.
-Closing the last restored tab individually clears that session.
+Closing the last restored tab individually clears that session. Desktop
+sessions and each Taiji root keep separate tab lists and active selections.
+Restored Taiji tabs take their shell and virtual directory from the current
+launcher. They ignore saved desktop commands and host working directories.
 
 With several tabs open, **Close Window** and Ctrl+Shift+Q ask before closing.
 Escape cancels, Alt+A closes only the active tab, and Alt+W or Ctrl+Enter
@@ -154,7 +157,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-dropdown check-drop check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-dropdown check-drop check-contents check-windows check-taiji check-restore`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, dbus-run-session, Python Xlib and GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
