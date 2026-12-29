@@ -369,7 +369,7 @@ export function defaultTab(cwd: string): LaunchTab {
   };
 }
 
-function shellQuote(word: string): string {
+export function shellQuote(word: string): string {
   let result = "'";
   for (let i = 0; i < word.length; i++) {
     const character = word.charAt(i);

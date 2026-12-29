@@ -36,3 +36,7 @@ check-contents:
 .PHONY: check-broadcast
 check-broadcast:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/broadcast.py
+
+.PHONY: check-drop
+check-drop:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/drop.py

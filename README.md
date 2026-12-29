@@ -69,6 +69,8 @@ Ctrl+Shift+Q saves the tabs and their working directories in
 `$XDG_STATE_HOME/terminal/session` or `~/.local/state/terminal/session`.
 Closing the last restored tab individually clears that session.
 
+Drop local files into the terminal pane to insert shell-quoted paths, each
+followed by a space. Drops respect the current namespace and read-only mode.
 Drag the scrollbar to browse history. Hold Shift while dragging to select
 text in applications such as Vim that handle mouse events themselves.
 Drag a tab to reorder it. Right-click copies and clears the current selection.
@@ -123,9 +125,9 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-drop check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xdotool,
-xclip and the installed xfce4-terminal. The Taiji check requires the sibling
+xclip, Python GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
 of both PTYs. It does not launch Rill or replace the installed image.
 

@@ -2,6 +2,8 @@ import { bounds, focus, monitorBounds, setWindowBounds, signal } from "ziran";
 import type { KeyEvent, PointerEvent, WheelEvent } from "ziran";
 import { trim } from "ziran/text/ascii";
 import {
+  fileCapabilities,
+  readDrop,
   read as readClipboard,
   write as writeClipboard
 } from "ziran/clipboard/clipboard";
@@ -45,6 +47,7 @@ import {
   profile,
   save,
   settings,
+  shellQuote,
   validate,
   value
 } from "./settings";
@@ -112,6 +115,7 @@ let tabClick = 0;
 let tabClickTime = -1000;
 let nextDirectoryCheck = 0;
 let initialized = false;
+let canDrop = false;
 let pointerInside = false;
 let closing = false;
 
@@ -389,6 +393,7 @@ function frame(now: number): boolean {
     if (!available) {
       return appearanceChanged;
     }
+    canDrop = fileCapabilities().drop;
     for (let i = 0; i < launch.windows.length; i++) launchWindow(launch.windows[i]);
     if (launch.dropdown) {
       placeDropDown();
@@ -423,7 +428,7 @@ function frame(now: number): boolean {
     }
     return true;
   }
-  let changed = appearanceChanged;
+  let changed = (canDrop && handleDrop()) || appearanceChanged;
   const checkDirectory = now >= nextDirectoryCheck && !env("TAIJI_ROOT");
   if (checkDirectory) nextDirectoryCheck = now + 500;
   for (let index = 0; index < tabs.value.length; index++) {
@@ -543,6 +548,62 @@ function search(direction: number, text: string): void {
   }
 }
 
+// Send literal text even in bracketed paste mode. The VT accepts up to
+// 1024 UTF-16 units. A short final chunk could be a key name such as F1,
+// so send its characters individually and always keep surrogate pairs intact.
+function sendLiteral(id: number, text: string): boolean {
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(start + 1024, text.length);
+    if (end - start <= 16) end = start + 1;
+    const last = text.charCodeAt(end - 1);
+    if (last >= 0xd800 && last <= 0xdbff) end += end === start + 1 ? 1 : -1;
+    if (!terminalKey(pool, id, text.slice(start, end), 0, 0)) return false;
+    start = end;
+  }
+  lastInput = time;
+  return true;
+}
+
+function handleDrop(): boolean {
+  const drop = readDrop();
+  if (!drop.ok) {
+    if (drop.error === "empty") return false;
+    notice.value = drop.message;
+    return true;
+  }
+  if (!active.value || readOnly() || dialog.value || menu.value || context.value)
+    return false;
+  const pane = bounds("terminal-pane");
+  if (
+    !pane ||
+    drop.x < pane.x ||
+    drop.y < pane.y ||
+    drop.x >= pane.x + pane.width ||
+    drop.y >= pane.y + pane.height
+  )
+    return false;
+  let text = "";
+  for (let index = 0; index < drop.paths.length; index++) {
+    let path = drop.paths[index];
+    if (!env("TAIJI_ROOT")) {
+      // Namespace display paths escape backslashes and unprintable bytes.
+      // Never inject a control byte into the shell's line editor.
+      const chunks = path.split("\\\\");
+      for (let i = 0; i < chunks.length; i++) {
+        if (chunks[i].indexOf("\\x") >= 0) {
+          notice.value =
+            "Cannot insert a file name containing control or invalid bytes.";
+          return true;
+        }
+      }
+      path = chunks.join("\\");
+    }
+    text += shellQuote(path) + " ";
+  }
+  notice.value = sendLiteral(active.value, text) ? "" : "File path input interrupted.";
+  return true;
+}
+
 function copyInput(text: string): void {
   if (!text) return;
   if (text.indexOf("\n") >= 0 || text.indexOf("\r") >= 0) {
@@ -553,20 +614,12 @@ function copyInput(text: string): void {
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
     if (tab.readOnly || tab.status >= 0) continue;
-    // Xfce feeds literal input, even in bracketed paste mode. One code point
-    // per key also keeps strings such as 'Enter' and 'F1' literal.
-    for (let start = 0; start < text.length;) {
-      const code = text.charCodeAt(start);
-      const end = start + (code >= 0xd800 && code <= 0xdbff ? 2 : 1);
-      if (!terminalKey(pool, tab.id, text.slice(start, end), 0, 0)) {
-        message.value = "Input interrupted. Some tabs may have received partial text.";
-        return;
-      }
-      start = end;
+    if (!sendLiteral(tab.id, text)) {
+      message.value = "Input interrupted. Some tabs may have received partial text.";
+      return;
     }
     count++;
   }
-  lastInput = time;
   message.value =
     count === 0
       ? "No writable tabs."
