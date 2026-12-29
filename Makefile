@@ -28,3 +28,7 @@ check-input:
 .PHONY: check-windows
 check-windows:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/windows.py
+
+.PHONY: check-contents
+check-contents:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/contents.py

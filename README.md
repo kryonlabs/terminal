@@ -117,7 +117,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xdotool,
 xclip and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
@@ -129,3 +129,8 @@ Ctrl+Shift+N there uses the `terminal` launcher on Taiji's PATH and the virtual
 folder supplied by `TAIJI_DIRECTORY`. This also works when the runner receives
 the image through `/proc/self/fd/N`. The launcher must be installed alongside
 the Taiji host and `/bin/terminal.zx` must be present in the selected root.
+
+**Terminal → Save Contents** saves the active screen and retained scrollback
+as UTF-8. Enter a new absolute path within `ZX_NAMESPACE_ROOT`. Existing files
+are preserved. Saving clears the current selection and leaves the clipboard
+alone. In an alternate screen application, only that screen is exported.

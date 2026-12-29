@@ -51,6 +51,7 @@ import {
 import type { LaunchTab, Setting } from "./settings";
 import { forgetRestoredTabs, loadTabs, saveTabs } from "./session";
 import type { SavedTab } from "./session";
+import { saveContents } from "./contents";
 import "./terminal.css";
 
 interface Tab {
@@ -497,6 +498,11 @@ function search(direction: number, text: string): void {
 
 function applySetting(): void {
   const id = dialog.value;
+  if (id === "save-contents") {
+    message.value = saveContents(pool, dialogTab, input.value);
+    if (!message.value) closeDialog();
+    return;
+  }
   if (id === "confirm-paste") {
     if (active.value === dialogTab && !readOnly() && pendingPaste) {
       terminalPaste(pool, active.value, pendingPaste);
@@ -585,6 +591,7 @@ const separator: MenuItem = { id: "separator", label: "", kind: "separator" };
 function profileItems(): MenuItem[] {
   const items: MenuItem[] = [
     { id: "read-only", label: "Toggle Read-Only" },
+    { id: "save-contents", label: "Save Contents…" },
     { id: "rename", label: "Set Title…    Ctrl+Shift+S" },
     separator
   ];
@@ -1088,6 +1095,7 @@ function openContext(event: PointerEvent): boolean {
 function settingTitle(entry: Setting | undefined): string {
   if (dialog.value === "confirm-paste") return "Paste multiple lines?";
   if (dialog.value === "close-others") return "Close other tabs?";
+  if (dialog.value === "save-contents") return "Save Contents";
   if (dialog.value === "rename") return "Set Title";
   return dialog.value === "find"
     ? "Find"
@@ -1127,7 +1135,7 @@ function terminalDialog() {
         ) : (
           <div className="mui-form-control">
             <label for="terminal-dialog-input">
-              {dialog.value === "find"
+              {dialog.value === "save-contents" ? "New file path in the current namespace" : dialog.value === "find"
                 ? "Find text"
                 : dialog.value === "rename"
                   ? "Title (leave empty for automatic)"
