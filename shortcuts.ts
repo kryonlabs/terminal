@@ -21,6 +21,7 @@ export const shortcuts: Shortcut[] = [
   shortcut("window", "New Window", "Ctrl+Shift+N"),
   shortcut("folder", "Open File Manager Here"),
   shortcut("undo", "Undo Close Tab", "Ctrl+Shift+D"),
+  shortcut("detach", "Detach Tab"),
   shortcut("close", "Close Tab", "Ctrl+Shift+W"),
   shortcut("close-others", "Close Other Tabs"),
   shortcut("quit", "Close Window", "Ctrl+Shift+Q"),

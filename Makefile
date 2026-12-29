@@ -76,6 +76,11 @@ check-appearance:
 .PHONY: check-dropdown
 check-dropdown:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a -s '-screen 0 1280x1024x24' python3 tests/dropdown.py
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a -s '-screen 0 1280x1024x24' python3 tests/dropdown-toggle.py
+
+.PHONY: check-move-tabs
+check-move-tabs:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a -s '-screen 0 1280x1024x24' python3 tests/move-tabs.py
 
 .PHONY: check-restore
 check-restore:

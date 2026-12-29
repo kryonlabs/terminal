@@ -238,3 +238,7 @@
 .terminal-help p {
   margin: 0 0 8px;
 }
+
+.terminal-tabs .terminal-keep-open {
+  margin-left: auto;
+}

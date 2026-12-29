@@ -1,4 +1,4 @@
-import { bounds, focus, monitorBounds, native, setWindowBounds, signal, viewport } from "ziran";
+import { bounds, focus, monitorBounds, setWindowBounds, signal, viewport } from "ziran";
 import type { KeyEvent, PointerEvent, WheelEvent } from "ziran";
 import { trim } from "ziran/text/ascii";
 import {
@@ -37,7 +37,13 @@ import {
   linkAt as terminalLinkAt,
   scroll as terminalScroll,
   scrollOffset as terminalScrollOffset,
-  key as terminalKey
+  key as terminalKey,
+  measure,
+  moveSession,
+  openPort,
+  closePort,
+  receiveMessage,
+  sendMessage
 } from "ziran/terminal/terminal";
 import { Dialog, DialogActions, DialogBody } from "ziran/ui/dialog";
 import { Popover } from "ziran/ui/popover";
@@ -71,6 +77,19 @@ import type { SavedTab } from "./session";
 import { binding, bindShortcuts, shortcutLabel, stroke, validStroke } from "./shortcuts";
 import { saveContents } from "./contents";
 import { encodingGroups } from "./encodings";
+import { optionError } from "./options";
+import { answered, control, joinWindows, markUsed, position, windowGroup } from "./windows";
+import type { MovedTab, WindowRequest } from "./windows";
+import {
+  contentHeight,
+  dropDownArea,
+  dropDownFrame,
+  keepOpen,
+  showDropDown,
+  startDropDown,
+  toggleDropDown,
+  updateDropDown
+} from "./dropdown";
 import "./terminal.css";
 
 interface Tab {
@@ -115,7 +134,6 @@ const slimTabs = signal(value("slim_tabs") === "true");
 const toolbar = signal(launch.toolbar);
 const menubar = signal(launch.menubar);
 const borders = signal(launch.borders);
-const control = native("window.control") as (action: string) => boolean;
 const context = signal(false);
 const contextLink = signal("");
 const tabContext = signal(false);
@@ -161,6 +179,12 @@ let initialized = false;
 let canDrop = false;
 let pointerInside = false;
 let closing = false;
+let focused = false;
+let ports: ReturnType<typeof joinWindows> = [];
+// A new window that waits for this tab, or this window waiting for its tab.
+let detaching: { id: number; group: string; until: number; moved: MovedTab } | null = null;
+let arrival: ReturnType<typeof openPort> = null;
+let arrivalEnd = 0;
 
 const guest = !!env("TAIJI_ROOT");
 let guestListener: ((folders: string[], active: number) => void) | null = null;
@@ -199,13 +223,35 @@ function publishGuestTabs(): void {
   guestListener(folders, tabIndex(active.value));
 }
 
-function launchWindow(args: string[]): void {
+function launchWindow(args: string[]): string {
   const entry = launchWords()[0];
-  const words: string[] = ["/proc/self/exe"];
+  let words: string[] = ["/proc/self/exe"];
   if (entry.slice(-3) === ".zx") words.push(entry);
   for (let i = 0; i < args.length; i++) words.push(args[i]);
+  if (guest && entry.slice(-3) === ".zx") {
+    // The image belongs to the guest, so its shell has to open it.
+    let line = "terminal";
+    for (let i = 0; i < args.length; i++) line += " " + shellQuote(args[i]);
+    words = [env("SHELL") || "", "-c", line];
+  }
   const result = desktopRequest({ op: "action", path: env("PWD") || "/", argv: words });
-  if (!result.ok) notice.value = result.message;
+  return result.ok ? "" : result.message;
+}
+
+if (available && answered(launch, value("dropdown_parameters_once") === "true")) {
+  for (let i = 0; i < launch.windows.length; i++) {
+    const problem = launchWindow(launch.windows[i]);
+    if (problem) optionError(problem);
+  }
+  finish({ status: 0, output: "" });
+}
+
+const area = launch.dropdown ? dropDownArea() : undefined;
+if (area) {
+  const animated = Number(value("dropdown_animation_time")) > 0 && !launch.fullscreen;
+  launch.width = area.width;
+  launch.height = animated ? 1 : area.height;
+  if (animated) contentHeight.value = area.height;
 }
 
 let previousTab = 0;
@@ -228,6 +274,12 @@ function activate(id: number): void {
   focus("terminal-pane");
 }
 
+function openTab(tab: Tab, select: boolean): void {
+  tabs.value.push(tab);
+  guestDirty = true;
+  if (select) activate(tab.id);
+}
+
 function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
   const config = profile(zoom.value, spec);
   const id = terminalLaunch(pool, spec.shell, spec.cwd, spec.command, config.history, {
@@ -244,7 +296,7 @@ function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
     notice.value = "Could not load the configured terminal font.";
     return 0;
   }
-  tabs.value.push({
+  openTab({
     id,
     title: "",
     manualTitle: spec.title,
@@ -255,10 +307,177 @@ function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
     activity: false,
     launch: spec,
     restoreOffset
-  });
-  guestDirty = true;
-  if (select) activate(id);
+  }, select);
   return id;
+}
+
+function describeTab(tab: Tab): MovedTab {
+  return {
+    launch: { ...tab.launch, encoding: tabEncoding(tab) },
+    title: tab.title,
+    manualTitle: tab.manualTitle,
+    titleDirectory: tab.titleDirectory,
+    readOnly: tab.readOnly,
+    hold: tab.hold,
+    status: tab.status
+  };
+}
+
+// Take over a running tab that another window handed to this one.
+function adoptTab(id: number, moved: MovedTab): void {
+  const spec = moved.launch;
+  if (spec.encoding === value("encoding").toUpperCase()) spec.encoding = "";
+  if (!terminalProfile(pool, id, profile(zoom.value, spec)))
+    notice.value = "Could not load the configured terminal font.";
+  const index = moved.drop ? dropIndex(moved.drop.x, moved.drop.y) : -1;
+  openTab({
+    id,
+    title: moved.title,
+    manualTitle: moved.manualTitle,
+    titleDirectory: moved.titleDirectory,
+    readOnly: moved.readOnly,
+    hold: moved.hold,
+    status: moved.status,
+    activity: false,
+    launch: spec,
+    restoreOffset: 0
+  }, true);
+  if (index >= 0) reorder(tabs.value.length - 1, index);
+}
+
+// The tab position under a point of the desktop.
+function dropIndex(x: number, y: number): number {
+  const origin = position();
+  if (!origin) return -1;
+  const vertical = verticalTabs();
+  const pointer = vertical ? y - origin.y : x - origin.x;
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = bounds(`terminal-tab-${tabs.value[index].id}`);
+    if (tab && pointer < (vertical ? tab.y + tab.height / 2 : tab.x + tab.width / 2)) return index;
+  }
+  return -1;
+}
+
+// A dropped tab belongs to the window under the pointer.
+function acceptRequest(text: string): boolean {
+  const moved = (JSON.parse(text) as WindowRequest).moved;
+  if (!moved || !moved.drop) return true;
+  const origin = position();
+  const view = viewport();
+  return !!origin && moved.drop.x >= origin.x && moved.drop.x < origin.x + view.width &&
+    moved.drop.y >= origin.y && moved.drop.y < origin.y + view.height;
+}
+
+function answer(request: WindowRequest, session: number): void {
+  if (request.toggle) {
+    toggleDropDown(time);
+  } else {
+    const specs = request.tabs ?? [];
+    let chosen = 0;
+    for (let index = 0; index < specs.length; index++) {
+      const id = add(specs[index], 0, false);
+      if (id && (index === request.active || (request.active ?? -1) < 0)) chosen = id;
+    }
+    if (request.moved && session) adoptTab(session, request.moved);
+    if (chosen) activate(chosen);
+    if (launch.dropdown) showDropDown(time);
+    else control("show");
+  }
+  if (request.startupId) control("started " + request.startupId);
+}
+
+function answerWindows(): boolean {
+  let changed = false;
+  for (let index = 0; index < ports.length; index++) {
+    for (;;) {
+      const message = receiveMessage(ports[index], pool, acceptRequest);
+      if (!message) break;
+      answer(JSON.parse(message.text) as WindowRequest, message.session);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// Wait for the tab that this window was opened for.
+function awaitTab(now: number): boolean {
+  if (!arrival) return false;
+  const message = receiveMessage(arrival, pool);
+  if (!message) {
+    if (now < arrivalEnd) return false;
+    finish({ status: 1, output: "" });
+  } else {
+    const moved = (JSON.parse(message.text) as WindowRequest).moved;
+    if (!moved || !message.session) finish({ status: 1, output: "" });
+    else {
+      if (moved.drop) setWindowBounds(moved.drop.x, moved.drop.y, launch.width, launch.height);
+      moved.drop = undefined;
+      adoptTab(message.session, moved);
+    }
+  }
+  closePort(arrival);
+  arrival = null;
+  return true;
+}
+
+// The grid of a new window for this one, in the form of --geometry.
+function gridSize(): string {
+  const pane = bounds("terminal-pane");
+  const cell = measure(value("terminal_font"), Number(value("font_size")) + zoom.value);
+  if (launch.dropdown || !pane || !cell) return "";
+  const track = value("scrollbar") === "hidden" ? 0 : 12;
+  const columns = Math.floor((pane.width - 8 - track) / cell.width);
+  const rows = Math.floor((pane.height - 8) / cell.height);
+  return columns > 0 && rows > 0 ? `${columns}x${rows}` : "";
+}
+
+/** Move a running tab to a new window, at a place on the desktop if given. */
+function detachTab(id: number, drop?: { x: number; y: number }): void {
+  const index = tabIndex(id);
+  if (index < 0 || tabs.value.length < 2 || detaching) return;
+  const name = `tab-${id}-${Math.floor(Math.random() * 1000000000)}-${Date.now()}`;
+  const grid = gridSize();
+  const args = ["--receive-tab=" + name];
+  if (grid) args.push("--geometry=" + grid);
+  if (!launch.server) args.push("--disable-server");
+  const problem = launchWindow(args);
+  if (problem) {
+    notice.value = problem;
+    return;
+  }
+  const moved = describeTab(tabs.value[index]);
+  moved.drop = drop;
+  detaching = { id, group: windowGroup(name), until: time + 10000, moved };
+}
+
+function finishDetach(now: number): boolean {
+  if (!detaching) return false;
+  const { id, group, until, moved } = detaching;
+  if (tabIndex(id) < 0) {
+    // The program ended first. An answer without a tab closes the new window.
+    if (!sendMessage(group, "{}") && now < until) return false;
+  } else if (moveSession(pool, id, group, JSON.stringify({ moved }))) {
+    removeTab(tabIndex(id));
+  } else if (now < until) {
+    return false;
+  } else {
+    notice.value = "The new window did not open. The tab stays here.";
+  }
+  detaching = null;
+  return true;
+}
+
+// The pointer left the window with a tab.
+function dropTab(id: number, x: number, y: number): void {
+  const origin = position();
+  const index = tabIndex(id);
+  if (!origin || index < 0 || detaching) return;
+  const drop = { x: origin.x + x, y: origin.y + y };
+  const moved = describeTab(tabs.value[index]);
+  moved.drop = drop;
+  if (launch.server && moveSession(pool, id, windowGroup("window"), JSON.stringify({ moved })))
+    removeTab(index);
+  else detachTab(id, drop);
 }
 
 function sessionEnabled(): boolean {
@@ -336,23 +555,6 @@ function placeWindow(x: string, y: string): void {
   );
 }
 
-function placeDropDown(): void {
-  const monitor = monitorBounds();
-  if (!monitor) {
-    return;
-  }
-  const width = Math.floor((monitor.width * Number(value("dropdown_width"))) / 100);
-  const height = Math.floor((monitor.height * Number(value("dropdown_height"))) / 100);
-  const left = (monitor.width - width) * Number(value("dropdown_position"));
-  const top = (monitor.height - height) * Number(value("dropdown_position_vertical"));
-  setWindowBounds(
-    monitor.x + Math.floor(left / 100),
-    monitor.y + Math.floor(top / 100),
-    width,
-    height
-  );
-}
-
 function showMouse(): void {
   if (mouseHidden.value) {
     mouseHidden.value = false;
@@ -386,7 +588,6 @@ function closeTab(id: number): void {
   if (index < 0) {
     return;
   }
-  if (dialog.value && dialogTab === id) closeDialog();
   const current = tabs.value[index];
   // Reopen a fresh shell. Never repeat the previous process or command.
   if (closedTabs.length >= 32) closedTabs.shift();
@@ -404,6 +605,13 @@ function closeTab(id: number): void {
     }
   });
   terminalClose(pool, id);
+  removeTab(index);
+}
+
+// Forget a tab whose session is closed or lives in another window.
+function removeTab(index: number): void {
+  const id = tabs.value[index].id;
+  if (dialog.value && dialogTab === id) closeDialog();
   const remaining: Tab[] = [];
   for (let i = 0; i < tabs.value.length; i++) {
     if (i !== index) {
@@ -483,7 +691,18 @@ function reorder(from: number, to: number): void {
   }
 }
 
-function endTabDrag(): void {
+function endTabDrag(event: PointerEvent): void {
+  const id = dragTab;
+  dragTab = 0;
+  // A little beyond the edge, so that a wide reorder is no drop.
+  const margin = 24;
+  const view = viewport();
+  if (id && (event.clientX < -margin || event.clientX >= view.width + margin ||
+             event.clientY < -margin || event.clientY >= view.height + margin))
+    dropTab(id, event.clientX, event.clientY);
+}
+
+function cancelTabDrag(): void {
   dragTab = 0;
 }
 
@@ -569,9 +788,13 @@ function frame(now: number): boolean {
       return appearanceChanged;
     }
     canDrop = fileCapabilities().drop;
-    for (let i = 0; i < launch.windows.length; i++) launchWindow(launch.windows[i]);
+    for (let i = 0; i < launch.windows.length; i++) {
+      const problem = launchWindow(launch.windows[i]);
+      if (problem) notice.value = problem;
+    }
+    if (launch.server) ports = joinWindows(launch.dropdown ? ["window", "dropdown"] : ["window"]);
     if (launch.dropdown) {
-      placeDropDown();
+      startDropDown(now, launch.fullscreen);
     } else if (launch.offsetX && launch.offsetY && !launch.fullscreen && !launch.maximize) {
       placeWindow(launch.offsetX, launch.offsetY);
     }
@@ -584,6 +807,12 @@ function frame(now: number): boolean {
     }
     setBackdrop(pool, backdrop, Number(value("background_opacity")));
     let activeId = 0;
+    if (launch.receive) {
+      arrival = openPort(windowGroup(launch.receive));
+      arrivalEnd = now + 10000;
+      if (!arrival) finish({ status: 1, output: "" });
+      return true;
+    }
     if (guestRestore.length) {
       for (let index = 0; index < guestRestore.length; index++) {
         const id = add(guestRestore[index]);
@@ -612,6 +841,12 @@ function frame(now: number): boolean {
     return true;
   }
   let changed = (canDrop && handleDrop()) || appearanceChanged;
+  const view = viewport();
+  if (view.focused && !focused) markUsed();
+  focused = view.focused;
+  if (answerWindows() || awaitTab(now) || finishDetach(now)) changed = true;
+  if (launch.dropdown &&
+      dropDownFrame(now, !!dialog.value || !!menu.value || context.value)) changed = true;
   if (bellUntil.value && now >= bellUntil.value) {
     bellUntil.value = 0;
     changed = true;
@@ -1114,7 +1349,8 @@ function applySetting(): void {
   }
   if (id === "tab_position") tabPosition.value = text;
   if (id === "slim_tabs") slimTabs.value = text === "true";
-  if (launch.dropdown && id.slice(0, 9) === "dropdown_") placeDropDown();
+  if (id === "dropdown_keep_open") keepOpen.value = text === "true";
+  if (launch.dropdown && id.slice(0, 9) === "dropdown_") updateDropDown();
   revision.value++;
   closeDialog();
 }
@@ -1159,6 +1395,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       { id: "window", label: "New Window" },
       { id: "folder", label: "Open File Manager Here" },
       { id: "undo", label: "Undo Close Tab" },
+      { id: "detach", label: "Detach Tab" },
       close,
       separator,
       { id: "quit", label: "Close Window" }
@@ -1247,6 +1484,8 @@ function menuItems(id: string, items: MenuItem[]): MenuItem[] {
       const disabled = index < 0 || readOnly() ||
         (item.id === "relaunch" ? tabs.value[index].status < 0 : tabs.value[index].status >= 0);
       actions.push({ id: item.id, label, disabled });
+    } else if (item.id === "detach") {
+      actions.push({ id: item.id, label, disabled: item.disabled || tabs.value.length < 2 });
     } else if (item.id === "fullscreen" || item.id === "borders") {
       const checked = item.id === "borders" ? borders.value : viewport().fullscreen;
       const disabled = item.disabled || (item.id === "fullscreen" && !canFullscreen());
@@ -1281,7 +1520,7 @@ function tabItems(actions: MenuItem[]): MenuItem[] {
 }
 
 function canFullscreen(): boolean {
-  return !launch.dropdown && control("fullscreenAvailable");
+  return control("fullscreenAvailable");
 }
 
 function command(id: string): void {
@@ -1320,7 +1559,8 @@ function command(id: string): void {
       return;
     }
     if (id === "window" && !env("TAIJI_ROOT")) {
-      launchWindow(["--working-directory", path]);
+      const problem = launchWindow(["--working-directory", path]);
+      if (problem) notice.value = problem;
       return;
     }
     const result =
@@ -1337,6 +1577,10 @@ function command(id: string): void {
   }
   if (id === "last") {
     if (tabIndex(previousTab) >= 0) activate(previousTab);
+    return;
+  }
+  if (id === "detach") {
+    detachTab(active.value);
     return;
   }
   if (id === "undo") {
@@ -1892,7 +2136,7 @@ function terminalDialog() {
         ) : dialog.value === "contents" ? (
           <div className="terminal-help">
             <strong>Tabs and windows</strong>
-            <p>Open tabs and windows from File. Drag tabs to reorder them. Double-click a tab to rename it.</p>
+            <p>Open tabs and windows from File. Drag tabs to reorder them, or out of the window to move them. Double-click a tab to rename it.</p>
             <strong>Copy and paste</strong>
             <p>Shift-drag to select text. Use Edit to copy or paste. Ctrl+Enter confirms a multiline paste.</p>
             <strong>History and search</strong>
@@ -2040,6 +2284,7 @@ const tabContextItems: MenuItem[] = [
   { id: "left", label: "Move Tab Left" },
   { id: "right", label: "Move Tab Right" },
   { id: "read-only", label: "Toggle Read-Only" },
+  { id: "detach", label: "Detach Tab" },
   { id: "close-others", label: "Close Other Tabs…" },
   close,
   newTab
@@ -2067,6 +2312,13 @@ function showTabs(): boolean {
       (revision.value >= 0 &&
         value(launch.dropdown ? "dropdown_always_show_tabs" : "always_show_tabs") === "true"))
   );
+}
+
+// A sliding drop-down shows the lower part of its unchanged contents.
+function contentStyle(): string {
+  return contentHeight.value
+    ? `position:absolute;left:0;bottom:0;height:${contentHeight.value}px`
+    : "height:100%";
 }
 
 function paneStyle(): string {
@@ -2118,19 +2370,19 @@ export default (
     display={launch.display}
     windowIcon={windowArtwork && windowArtwork.ok ? windowArtwork.image : undefined}
     w={launch.preferences ? 590 : launch.width}
-    h={launch.preferences ? 580 : launch.dropdown ? Math.min(launch.height, 420) : launch.height}
+    h={launch.preferences ? 580 : launch.height}
     bg="#000000"
     decorated={launch.borders}
     alwaysOnTop={launch.dropdown && value("dropdown_keep_above") === "true"}
     maximized={launch.maximize && !launch.dropdown}
-    fullscreen={launch.fullscreen && !launch.dropdown}
+    fullscreen={launch.fullscreen}
     minimized={launch.minimize && !launch.dropdown}
     utility={launch.dropdown}
     onCloseRequest={requestClose}
   >
     <main
       className={`${appearance.className()} terminal-app`}
-      style={`${appearance.style()};height:100%`}
+      style={`${appearance.style()};${contentStyle()}`}
       onKeyDown={key}
       onFrame={frame}
     >
@@ -2242,7 +2494,7 @@ export default (
                 onContextMenu={(event: PointerEvent) => openTabContext(event, tab.id)}
                 onPointerMove={moveTab}
                 onPointerUp={endTabDrag}
-                onPointerCancel={endTabDrag}
+                onPointerCancel={cancelTabDrag}
               >
                 {tab.activity ? "● " : ""}{title(tab)}
                 {tab.readOnly ? " [Read-Only]" : ""}
@@ -2268,6 +2520,24 @@ export default (
             }}
           >
             +
+          </button>
+          <button
+            className="terminal-tab-new terminal-keep-open"
+            when={launch.dropdown}
+            aria-pressed={keepOpen.value}
+            onClick={() => {
+              keepOpen.value = !keepOpen.value;
+              focus("terminal-pane");
+            }}
+          >
+            {keepOpen.value ? "✓ Keep Open" : "Keep Open"}
+          </button>
+          <button
+            className="terminal-tab-new"
+            when={launch.dropdown}
+            onClick={() => command("preferences")}
+          >
+            Preferences
           </button>
         </div>
         {terminalOutput}

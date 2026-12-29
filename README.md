@@ -103,7 +103,10 @@ followed by a space. Drops respect the current namespace and read-only mode.
 Drag the scrollbar to browse history. Hold Shift while dragging to select
 text in applications such as Vim that handle mouse events themselves.
 Set **Tab position** to `top`, `bottom`, `left` or `right` in Preferences.
-Choose **Slim tabs** for less padding. Drag a tab along the strip to reorder it. Right-click a tab to rename, move or close it.
+Choose **Slim tabs** for less padding. Drag a tab along the strip to reorder it. Drop it on another Terminal window
+to move it there, or outside to give it a window of its own. **File → Detach Tab**
+does the same. The program keeps running with its screen and history.
+Right-click a tab to rename, move or close it.
 In the pane, right-click opens a menu. Set **Right-click action** to
 `clipboard` or `selection` to paste, or `copy` to copy and clear a selection.
 Shift+right-click opens the context menu regardless of that setting.
@@ -116,10 +119,16 @@ Ctrl-click or Alt-click opens an OSC 8 link, printed HTTP URL or email
 address. Enable **Open links with middle click** to use the middle button
 instead. Use the context menu on a link to open it or copy its address.
 
+`terminal --tab` adds a tab to the window that had the focus last.
+
 `--drop-down` opens an undecorated window centered along the top of the
 active monitor at 80 percent of its width and 50 percent of its height.
+Run it again to hide or show that window, for example from a desktop shortcut.
+It also hides when it loses the focus, unless **Keep Open** beside the tabs is
+on. Its programs keep running.
 Preferences controls both dimensions, horizontal and vertical placement,
-borders, tab visibility and whether the window stays above others. Position
+borders, tab visibility, opacity, focus behavior, the time of a sliding
+animation and whether the window stays above others. Position
 percentages measure the free space left after sizing the window. `--maximize`, `--fullscreen`,
 `--minimize` and `--hide-borders` set the initial window state. **View → Toggle
 Fullscreen** and **Toggle Window Borders** change it later. With Auto-hide mouse enabled in

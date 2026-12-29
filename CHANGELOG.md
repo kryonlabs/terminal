@@ -1,5 +1,8 @@
 # Unreleased
 
+- Move a running tab to its own window or another one by dropping it there or with Detach Tab.
+- Show and hide one drop-down with --drop-down, slide it, hide it on focus loss and set its opacity.
+- Add tabs to the window used last with --tab.
 - Keep Taiji tabs on the guest shell and the current display, and read their background image and font from the guest root.
 - Toggle fullscreen with F11, toggle window borders, start minimized and set the X11 role, display and startup ID.
 - Choose one of 46 character encodings per tab or as the default for reading and typing text.

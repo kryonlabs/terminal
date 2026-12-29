@@ -29,7 +29,8 @@ or personal profile is needed.
 | `check-appearance` | Read grid size from `stty`, signed monitor offsets from X11, and icon dimensions and pixels from `_NET_WM_ICON`. Compare actual foreground and background pixels for `red4`, `Light Blue`, `#ABc` and `#ffff00008000` |
 | `check-encoding` | For each of the 42 encodings that VTE accepts, show a sample of the set from the child, copy it from the screen, paste it back and read the PTY bytes and the `iutf8` line setting. Paste text with one unsupported character and check that nothing arrives. Run the four sets that VTE lacks on Kryon alone, against `iconv` samples |
 | `check-layout` | Read the default 80-column, 24-row PTY grid with the menubar visible |
-| `check-dropdown` | Measure the default drop-down on a private 1280×1024 screen |
+| `check-dropdown` | Measure the default drop-down on a private 1280×1024 screen. Under a private xfwm4, run `--drop-down` again to hide and show the same window, take the focus away, and add a tab with `--tab --drop-down` while the first shell keeps running |
+| `check-move-tabs` | With two windows open under a private xfwm4, run `--tab` and type into the tab that it adds to the window used last |
 | `check-shortcuts` | Compare unbound control letters including Ctrl+Shift+Y, Ctrl+I, Ctrl+J, Ctrl+M and Ctrl+Alt+Y in raw mode |
 | `check-manager` | Under a private xfwm4, read `WM_WINDOW_ROLE`, the minimized start, `--display` and fullscreen from `--fullscreen` and F11. For Kryon, also toggle the borders and read `_NET_STARTUP_ID` |
 | `check-windows` | Find two distinct window titles from a single `--window` invocation, also using the ZX runner for Kryon |
@@ -62,11 +63,28 @@ before zoom, after zoom and after reset. `check-options` also checks the
 X11 class and the short and long forms of version and help. `check-close`
 checks the confirmation opt-out. `check-layout` measures a saved 91×28 grid
 with tabs along each edge and drags vertical tabs. `check-dropdown` also
-checks custom positions and dimensions. `check-shortcuts` remaps New Tab,
+checks custom positions and dimensions, reads every step of the sliding window
+and the unchanged size of its shell, and tests **Keep Open**, the opacity and
+focusing an open drop-down. It also reads the startup notification that the open
+window completes. `check-move-tabs` also detaches a tab, drops tabs on the desktop
+and on another window, and types into each to prove that the same process answers,
+also after the window that started it has closed. `check-shortcuts` remaps New Tab,
 checks conflict rejection, restarts Terminal and tests clearing and resetting
 the shortcut while observing bytes delivered to the shell. It also rebinds
 Help, the File menu and direct tab selection, reorders tabs and verifies that
 the original F1 and F10 sequences reach the PTY.
+
+## Windows and moved tabs
+
+Each window is its own process, while all Xfce windows share one. A leading
+`--tab` adds its tabs to the window that had the focus last, and `--drop-down`
+shows or hides the open drop-down on that display. `--disable-server` opts out of
+both. **Detach Tab** and tabs dropped outside the window move the running program
+with its screen, history and modes. As in Xfce, the only tab of a window stays
+unless it is dropped on another window. A drop-down keeps running while hidden.
+
+The desktop and each Taiji root have separate windows. A program that moved
+reports its exit code on Linux 6.15 or later, and 255 on older kernels.
 
 ## Runtime and integration boundaries
 
@@ -135,6 +153,5 @@ Find operates on logical lines, with a limit of 1,048,576 UTF-16 units per line.
 
 | Area | Remaining difference or dependency |
 | --- | --- |
-| Child processes | Moving a live PTY to a separate window remains unsupported. Undo starts a new shell. |
-| Window behavior | Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
-| Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |
+| Drop-down | No status icon in the notification area. |
+| Desktop integration | Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |

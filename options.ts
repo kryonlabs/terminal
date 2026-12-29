@@ -9,6 +9,9 @@ export function optionError(reason: string): void {
 
 const usage = `Usage: terminal [options] [--tab options] [--window options]
 
+A leading --tab adds its tabs to the window in use. --drop-down shows or hides
+the open drop-down window.
+
 Session
   -x, --execute PROGRAM [ARGS...]   Run the remaining arguments in this tab
   -e, --command COMMAND             Run a command with the selected shell
@@ -18,7 +21,7 @@ Session
   -H, --hold                        Keep the tab after its command exits
   --active-tab                      Select this tab at startup
   --preferences                     Edit preferences without starting a shell
-  --disable-server                  Run independently (the default)
+  --disable-server                  Neither use nor answer other windows
   --restore-session                 Restore saved tabs on plain startup
 
 Appearance
