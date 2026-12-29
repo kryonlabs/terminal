@@ -1,5 +1,6 @@
 import { shortcuts, validStroke } from "./shortcuts";
 import { information, optionError } from "./options";
+import { knownEncoding, localeEncoding } from "./encodings";
 import { trim } from "ziran/text/ascii";
 import type { Profile } from "ziran/terminal/terminal";
 import { parseColor, measure, capabilities, readConfig, writeConfig } from "ziran/terminal/terminal";
@@ -21,6 +22,7 @@ export const settings: Setting[] = [
     label: "Restore previous tabs on startup",
     initial: "false"
   },
+  { key: "encoding", label: "Default character encoding", initial: localeEncoding() },
   { key: "login_shell", label: "Run shell as a login shell", initial: "false" },
   { key: "confirm_job", label: "Confirm closing a running job", initial: "true" },
   { key: "visual_bell", label: "Show visual bell", initial: "false" },
@@ -164,6 +166,8 @@ export interface LaunchTab {
   titleMode?: string;
   foreground?: string;
   background?: string;
+  // Empty follows the default character encoding.
+  encoding?: string;
 }
 
 export interface Launch {
@@ -349,6 +353,7 @@ export function validate(entry: Setting, text: string): boolean {
   if (entry.initial === "true" || entry.initial === "false") {
     return text === "true" || text === "false";
   }
+  if (entry.key === "encoding") return knownEncoding(text) !== "";
   if (entry.key === "scrollbar") return text === "left" || text === "right" || text === "hidden";
   if (entry.key === "palette") {
     if (!text) return true;

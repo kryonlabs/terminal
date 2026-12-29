@@ -111,3 +111,12 @@ check-taiji-hosted:
 .PHONY: check-taiji-rill
 check-taiji-rill:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u TAIJI_ROOT -u TAIJI_DIRECTORY HARMONY_DESKTOP_RECOVERY=0 NO_AT_BRIDGE=1 XMODIFIERS=@im=none xvfb-run -a dbus-run-session -- python3 tests/taiji-selection.py --session
+
+# The comparison starts its own private displays.
+.PHONY: check-encoding check-taiji-encoding
+check-encoding:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 NO_AT_BRIDGE=1 python3 tests/encoding.py
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/encoding-menu.py
+
+check-taiji-encoding:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/encoding-menu.py build/terminal.zx

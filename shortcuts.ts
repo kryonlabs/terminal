@@ -46,6 +46,7 @@ export const shortcuts: Shortcut[] = [
   shortcut("save-contents", "Save Contents"),
   shortcut("rename", "Set Title", "Ctrl+Shift+S"),
   shortcut("title-color", "Set Title Color"),
+  shortcut("set-encoding", "Set Encoding"),
   shortcut("reset", "Reset"),
   shortcut("reset-clear", "Reset and Clear"),
   shortcut("relaunch", "Relaunch Command"),

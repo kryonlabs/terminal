@@ -1,5 +1,6 @@
 # Unreleased
 
+- Choose one of 46 character encodings per tab or as the default for reading and typing text.
 - Copy styled text as HTML and share the X11 primary selection with other windows.
 - Accept named and extended hex colors and reject invalid colors and blank desktop commands.
 - Track each Taiji shell’s guest folder and preserve it when opening or restoring tabs.

@@ -2,6 +2,7 @@ import { readSession, writeSession } from "ziran/terminal/terminal";
 import { env } from "ziran/process/command";
 import { color, decode, defaultTab, encode } from "./settings";
 import type { LaunchTab } from "./settings";
+import { knownEncoding } from "./encodings";
 
 export interface SavedTab extends LaunchTab {
   offset: number;
@@ -34,7 +35,7 @@ export function loadTabs(): { tabs: SavedTab[]; active: number } {
       continue;
     }
     const fields = line.split("\t");
-    if ((fields.length !== 7 && fields.length !== 8) || fields[0] !== "tab" || tabs.length === 64) {
+    if (fields.length < 7 || fields.length > 9 || fields[0] !== "tab" || tabs.length === 64) {
       continue;
     }
     const offset = Number(fields[6]);
@@ -42,7 +43,8 @@ export function loadTabs(): { tabs: SavedTab[]; active: number } {
       cwd: decode(fields[1]) || defaults.cwd,
       shell: root ? defaults.shell : decode(fields[2]) || defaults.shell,
       title: fields[4] === "1" ? decode(fields[3]) : "",
-      titleColor: fields.length === 8 && color(fields[7]) >= 0 ? fields[7] : "",
+      titleColor: fields.length > 7 && color(fields[7]) >= 0 ? fields[7] : "",
+      encoding: fields.length > 8 ? knownEncoding(fields[8]) : "",
       command: root ? "" : decode(fields[5]),
       hold: false,
       offset:
@@ -71,13 +73,13 @@ export function saveTabs(tabs: SavedTab[], active: number): boolean {
   }
   text += `${prefix}active=${active}\n`;
   for (let index = 0; index < tabs.length; index++) {
-    const { cwd, shell, title, titleColor, command, offset } = tabs[index];
+    const { cwd, shell, title, titleColor, command, offset, encoding } = tabs[index];
     // The guest provider reports namespace paths. The shell always comes
     // from the current Taiji launcher, never from a stored host command.
     const location = `${encode(cwd)}\t${root ? "" : encode(shell)}`;
-    const tint = titleColor ? `\t${titleColor}` : "";
+    const extra = encoding ? `\t${titleColor ?? ""}\t${encoding}` : titleColor ? `\t${titleColor}` : "";
     text += `${prefix}tab\t${location}\t${encode(title)}\t${title ? 1 : 0}\t`;
-    text += `${root ? "" : encode(command)}\t${offset}${tint}\n`;
+    text += `${root ? "" : encode(command)}\t${offset}${extra}\n`;
   }
   return writeSession(text);
 }

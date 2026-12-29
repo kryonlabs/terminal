@@ -27,6 +27,7 @@ or personal profile is needed.
 | `check-options` | Compare the complete ANSI color table on stdout and verify exit status 1 with the offending option on stderr for 11 invalid invocations. Also compare errors for invalid colors and empty commands |
 | `check-close` | Cancel a window manager close, close just the active tab or confirm all tabs in a separate D-Bus session |
 | `check-appearance` | Read grid size from `stty`, signed monitor offsets from X11, and icon dimensions and pixels from `_NET_WM_ICON`. Compare actual foreground and background pixels for `red4`, `Light Blue`, `#ABc` and `#ffff00008000` |
+| `check-encoding` | For each of the 42 encodings that VTE accepts, show a sample of the set from the child, copy it from the screen, paste it back and read the PTY bytes and the `iutf8` line setting. Paste text with one unsupported character and check that nothing arrives. Run the four sets that VTE lacks on Kryon alone, against `iconv` samples |
 | `check-layout` | Read the default 80-column, 24-row PTY grid with the menubar visible |
 | `check-dropdown` | Measure the default drop-down on a private 1280×1024 screen |
 | `check-shortcuts` | Compare unbound control letters including Ctrl+Shift+Y, Ctrl+I, Ctrl+J, Ctrl+M and Ctrl+Alt+Y in raw mode |
@@ -43,6 +44,8 @@ or personal profile is needed.
 | `check-mouse` | Check F10 and Escape via PTY size, tab context actions, and the bytes sent by right-click menu, clipboard and primary selection settings |
 | `check-restore` | Restore desktop and rooted Taiji tabs from a shared state directory and inspect actual child executables, roots and active tab |
 | `check-taiji` | Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor, copy a same-line regex match in the Taiji runner and request another window |
+| `check-encoding` | Also choose encodings by filter in the dialog, type and paste in each, change the default from Preferences with a tab that has its own choice, reopen that tab and restore the session |
+| `check-taiji-encoding` | In the Taiji runner and guest shell, choose KOI8-R, write and read a file with a Cyrillic name, show a KOI8-R file with `cat`, refuse unsupported text and return to UTF-8 |
 | `check-taiji-selection` | Search across the right margin of an 80-column Taiji shell and inspect PRIMARY, HTML, named colors and plain copy through the Taiji runner |
 | `check-taiji-hosted` | Repeat the selection checks with the staged Taiji desktop Terminal image |
 | `check-taiji-rill` | Start an isolated Rill session and verify wrapped search, PRIMARY and both copy formats in its default Terminal window |
@@ -99,6 +102,22 @@ inherited the selected guest folder. After logging back in, each restored
 Terminal tab wrote its proof file in its own folder. `check-restore` also
 verified separate `/bin` and `/usr` tabs alongside a desktop session.
 
+## Character encodings
+
+**Terminal → Set Encoding…** lists the encodings of Xfce's menu by language, and
+**Default character encoding** in Preferences covers every tab without its own
+choice. The converters are portable C99 in Ziran's `text` package, so both hosts
+use the same tables. Two entries of Xfce's menu are absent: VTE rejects
+ISO-2022-JP and ISO-2022-KR. Kryon also reads ISO-8859-16, ISO-IR-111, TCVN and
+ARMSCII-8, which Xfce lists but VTE cannot convert on the reference system.
+
+As in VTE, text with an unsupported character is not sent at all. Kryon says so
+in a notice. Mouse reports and control replies are never converted.
+
+Taiji's shell learns the choice over `TAIJI_DIRECTORY_FD` and converts its own
+text, so guest files, folder names and arguments stay UTF-8. Bytes printed by
+guest C programs, and files that are not UTF-8, reach Terminal unchanged.
+
 ## Dependencies
 
 The app and Taiji share the SDK source revisions for Terminal, clipboard,
@@ -115,6 +134,5 @@ Find operates on logical lines, with a limit of 1,048,576 UTF-16 units per line.
 | Area | Remaining difference or dependency |
 | --- | --- |
 | Child processes | Moving a live PTY to a separate window remains unsupported. Undo starts a new shell. |
-| Terminal controls | Character encoding selection remains open. |
 | Window behavior | Runtime decoration and fullscreen changes, minimized startup, display selection, window role and startup notification need host support. Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
 | Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |

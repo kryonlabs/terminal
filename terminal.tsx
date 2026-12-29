@@ -21,6 +21,8 @@ import {
   launch as terminalLaunch,
   reset as terminalReset,
   relaunch as terminalRelaunch,
+  setEncoding as terminalSetEncoding,
+  encodable as terminalEncodable,
   hasForegroundJob,
   sendSignal,
   close as terminalClose,
@@ -68,6 +70,7 @@ import { forgetRestoredTabs, loadTabs, saveTabs } from "./session";
 import type { SavedTab } from "./session";
 import { binding, bindShortcuts, shortcutLabel, stroke, validStroke } from "./shortcuts";
 import { saveContents } from "./contents";
+import { encodingGroups } from "./encodings";
 import "./terminal.css";
 
 interface Tab {
@@ -227,7 +230,8 @@ function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
   const config = profile(zoom.value, spec);
   const id = terminalLaunch(pool, spec.shell, spec.cwd, spec.command, config.history, {
     direct: !env("TAIJI_ROOT") && !!spec.direct,
-    login: !env("TAIJI_ROOT") && value("login_shell") === "true"
+    login: !env("TAIJI_ROOT") && value("login_shell") === "true",
+    encoding: spec.encoding || value("encoding")
   });
   if (!id) {
     notice.value = "Could not start the terminal session.";
@@ -277,6 +281,7 @@ function shutdown(): void {
         command: tab.launch.command,
         title: tab.manualTitle,
         titleColor: tab.launch.titleColor,
+        encoding: tab.launch.encoding,
         hold: false,
         offset: terminalScrollOffset(pool, tab.id)
       });
@@ -392,6 +397,7 @@ function closeTab(id: number): void {
       command: "",
       title: current.manualTitle,
       titleColor: current.launch.titleColor,
+      encoding: current.launch.encoding,
       hold: false
     }
   });
@@ -678,6 +684,66 @@ function openLink(link: string): void {
   }
 }
 
+function tabEncoding(tab: Tab): string {
+  return (tab.launch.encoding || value("encoding")).toUpperCase();
+}
+
+// Refuse a whole text rather than send part of it or a substitute character.
+let refusedText = false;
+function canSend(id: number, text: string): boolean {
+  if (terminalEncodable(pool, id, text)) return true;
+  refusedText = true;
+  notice.value =
+    `${tabEncoding(tabs.value[tabIndex(id)])} cannot represent this text. Nothing was sent.`;
+  return false;
+}
+
+// An empty name follows the default character encoding again.
+function selectEncoding(name: string): void {
+  const preference = dialog.value === "encoding";
+  const index = tabIndex(dialogTab);
+  if (preference) {
+    if (!save("encoding", name)) {
+      message.value = "Could not write the Terminal configuration.";
+      return;
+    }
+    revision.value++;
+  } else if (index >= 0) {
+    tabs.value[index].launch.encoding = name;
+  }
+  for (let i = 0; i < tabs.value.length; i++) {
+    const tab = tabs.value[i];
+    if ((preference ? !tab.launch.encoding : i === index) &&
+        !terminalSetEncoding(pool, tab.id, tabEncoding(tab))) {
+      notice.value = "Could not change the character encoding.";
+    }
+  }
+  closeDialog();
+}
+
+function matchesEncoding(group: string, name: string): boolean {
+  return lowerAscii(`${group} ${name}`).indexOf(lowerAscii(trim(input.value))) >= 0;
+}
+
+function currentEncoding(name: string): boolean {
+  if (dialog.value === "encoding") return value("encoding").toUpperCase() === name;
+  const index = tabIndex(dialogTab);
+  return index >= 0 && (tabs.value[index].launch.encoding ?? "") === name;
+}
+
+function firstEncoding(): void {
+  for (let group = 0; group < encodingGroups.length; group++) {
+    const { label, names } = encodingGroups[group];
+    for (let index = 0; index < names.length; index++) {
+      if (matchesEncoding(label, names[index])) {
+        selectEncoding(names[index]);
+        return;
+      }
+    }
+  }
+  message.value = "No matching character encoding.";
+}
+
 function paste(usePrimary: boolean): void {
   if (active.value && !readOnly()) {
     const text = usePrimary ? readPrimary() : readClipboard();
@@ -691,7 +757,7 @@ function paste(usePrimary: boolean): void {
         beginDialog("confirm-paste");
         return;
       }
-      terminalPaste(pool, active.value, text);
+      if (canSend(active.value, text)) terminalPaste(pool, active.value, text);
       lastInput = time;
     }
   }
@@ -747,7 +813,8 @@ function showShortcuts(): void {
 
 function beginDialog(id: string): void {
   const setting = findSetting(id);
-  input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
+  input.value =
+    id === "find" ? query.value : setting && id !== "encoding" ? value(setting.key) : "";
   if (id === "title-color" && active.value)
     input.value = tabs.value[tabIndex(active.value)].launch.titleColor ?? "";
   if (id === "rename" && active.value)
@@ -879,6 +946,7 @@ function handleDrop(): boolean {
     }
     text += shellQuote(path) + " ";
   }
+  if (!canSend(active.value, text)) return true;
   notice.value = sendLiteral(active.value, text) ? "" : "File path input interrupted.";
   return true;
 }
@@ -890,6 +958,12 @@ function copyInput(text: string): void {
     return;
   }
   let count = 0;
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = tabs.value[index];
+    if (tab.readOnly || tab.status >= 0 || terminalEncodable(pool, tab.id, text)) continue;
+    message.value = `The ${tabEncoding(tab)} tab "${title(tab)}" cannot represent this text. Nothing was sent.`;
+    return;
+  }
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
     if (tab.readOnly || tab.status >= 0) continue;
@@ -910,6 +984,10 @@ function copyInput(text: string): void {
 
 function applySetting(): void {
   const id = dialog.value;
+  if (id === "encoding" || id === "set-encoding") {
+    firstEncoding();
+    return;
+  }
   if (id === "signal") {
     const name = trim(input.value).toUpperCase();
     if (active.value !== dialogTab || readOnly() || !sendSignal(pool, dialogTab, name)) {
@@ -928,7 +1006,7 @@ function applySetting(): void {
   }
   if (id === "confirm-paste") {
     if (active.value === dialogTab && !readOnly() && pendingPaste) {
-      terminalPaste(pool, active.value, pendingPaste);
+      if (canSend(active.value, pendingPaste)) terminalPaste(pool, active.value, pendingPaste);
       lastInput = time;
     }
     closeDialog();
@@ -1055,6 +1133,7 @@ function profileItems(): MenuItem[] {
     { id: "save-contents", label: "Save Contents…" },
     { id: "rename", label: "Set Title…" },
     { id: "title-color", label: "Set Title Color…" },
+    { id: "set-encoding", label: "Set Encoding…" },
     { id: "reset", label: "Reset" },
     { id: "reset-clear", label: "Reset and Clear" },
     { id: "relaunch", label: "Relaunch Command" },
@@ -1488,7 +1567,12 @@ function key(event: KeyEvent): boolean {
           ? 3
           : 0
   );
+  if (!changed && !control && event.key.length <= 2) canSend(active.value, event.key);
   if (changed) {
+    if (refusedText) {
+      refusedText = false;
+      notice.value = "";
+    }
     if (offset) terminalScroll(pool, active.value, offset);
     lastInput = time;
     if (pointerInside && value("auto_hide_mouse") === "true") {
@@ -1665,6 +1749,7 @@ function settingTitle(entry: Setting | undefined): string {
   if (dialog.value === "preferences") return "Terminal Preferences";
   if (dialog.value === "confirm-paste") return "Paste multiple lines?";
   if (dialog.value === "signal") return "Send Signal";
+  if (dialog.value === "set-encoding") return "Set Encoding";
   if (dialog.value === "close-job") return "Close running job?";
   if (dialog.value === "close-window") return "Close all tabs?";
   if (dialog.value === "close-others") return "Close other tabs?";
@@ -1688,7 +1773,10 @@ function terminalDialog() {
       id="terminal-dialog"
       open={() => dialog.value !== ""}
       label={() => settingTitle(entry)}
-      width={() => (dialog.value === "preferences" || dialog.value === "contents" ? 540 : 380)}
+      width={() =>
+        dialog.value === "preferences" || dialog.value === "contents" ||
+        dialog.value === "encoding" || dialog.value === "set-encoding" ? 540 : 380
+      }
       scrollable={true}
       onCancel={closeDialog}
     >
@@ -1729,6 +1817,56 @@ function terminalDialog() {
                   </span>
                 </button>
               ))}
+            </div>
+          </div>
+        ) : dialog.value === "encoding" || dialog.value === "set-encoding" ? (
+          <div className="terminal-preferences">
+            <input
+              id="terminal-dialog-input"
+              aria-label="Filter encodings"
+              placeholder="Filter by language or name"
+              value={input.value}
+              onInput={(text: string) => {
+                input.value = text;
+                message.value = "";
+              }}
+              onKeyDown={(event: KeyEvent) => {
+                if (event.key !== "Enter") return false;
+                firstEncoding();
+                return true;
+              }}
+            />
+            <p when={message.value !== ""} className="terminal-error" role="status">
+              {message.value}
+            </p>
+            <div className="terminal-preference-list" role="radiogroup" aria-label="Character encodings">
+              <button
+                when={dialog.value === "set-encoding" && !trim(input.value)}
+                role="radio"
+                aria-checked={currentEncoding("")}
+                className="terminal-preference"
+                onClick={() => selectEncoding("")}
+              >
+                <span>Default ({value("encoding").toUpperCase()})</span>
+                <span className="terminal-preference-value">{currentEncoding("") ? "✓" : ""}</span>
+              </button>
+              {encodingGroups.map((group) =>
+                group.names.map((name) => (
+                  <button
+                    key={name}
+                    when={matchesEncoding(group.label, name)}
+                    role="radio"
+                    aria-checked={currentEncoding(name)}
+                    className="terminal-preference"
+                    onClick={() => selectEncoding(name)}
+                  >
+                    <span>{name}</span>
+                    <span className="terminal-preference-value">
+                      {currentEncoding(name) ? "✓ " : ""}{group.label}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         ) : dialog.value === "contents" ? (
@@ -1852,7 +1990,8 @@ function terminalDialog() {
           Next
         </button>
         <button
-          when={dialog.value !== "about" && dialog.value !== "contents" && dialog.value !== "preferences"}
+          when={dialog.value !== "about" && dialog.value !== "contents" && dialog.value !== "preferences" &&
+            dialog.value !== "encoding" && dialog.value !== "set-encoding"}
           disabled={dialog.value === "find" && !input.value}
           className="mui-filled"
           onClick={applySetting}

@@ -91,6 +91,13 @@ Use **Terminal → Send Signal** to signal the foreground process group.
 **Reset** restores terminal modes and **Reset and Clear** also clears the
 screen and scrollback. Both keep the process running.
 
+Use **Terminal → Set Encoding…** when a program or remote host does not use
+UTF-8. Type part of a language or name to filter the 46 encodings. The choice
+applies to that tab, and returns when the tab is reopened or restored. Set
+**Default character encoding** in Preferences for all other tabs. It starts with
+the encoding of your locale. Text with a character that the encoding lacks is
+not sent, and a notice says so.
+
 Drop local files into the terminal pane to insert shell-quoted paths, each
 followed by a space. Drops respect the current namespace and read-only mode.
 Drag the scrollbar to browse history. Hold Shift while dragging to select
@@ -209,7 +216,7 @@ make compare check-input check-keys check-broadcast check-history check-options 
   check-preferences check-close check-tabs check-appearance check-dropdown \
   check-mouse check-shortcuts check-layout check-session-controls check-search check-selection check-drop \
   check-contents check-windows check-taiji check-restore check-taiji-selection check-taiji-hosted \
-  check-taiji-rill
+  check-taiji-rill check-encoding check-taiji-encoding
 ```
 
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
