@@ -73,8 +73,17 @@ lockfile. Taiji supplies its own `SHELL`, `TAIJI_ROOT`, `TAIJI_DIRECTORY`,
 `ZX_NAMESPACE_ROOT` and `ZX_NAMESPACE_HOME`. The launcher needs its own
 `/bin/terminal.zx` in that root. The descriptor check uses the newly built
 image for the first window. The second window uses the existing Taiji
-launcher and root. The check does not update that image or validate an
-installed Rill session. Directory tokens in Taiji reflect the virtual
+launcher and root. This check does not update that image.
+
+The Taiji coordinator reported that [tests/session at 941c93d](https://git.waozi.xyz/taijios/taiji/commit/941c93d)
+passed in an isolated installed Rill session. F4 in Explorer opened Terminal in
+the selected guest folder. Ctrl+Shift+T created a second tab. Ctrl+Page Up
+returned to the first tab with its unfinished command intact, and Ctrl+Page
+Down returned to the second tab. Ctrl+Shift+N opened a new focused Terminal
+window. Commands in both tabs and the new window wrote their expected files
+in the selected guest folder.
+
+Directory tokens in Taiji reflect the virtual
 launch directory. A live virtual directory needs support from the shell.
 
 ## Published packages
@@ -103,4 +112,4 @@ the generated `modules/terminal/terminal.d.ts` interface. Window changes need Zi
 | Command line | `-e` passes a command string to the configured shell. Xfce parses an argument vector. Kryon accepts `--command=` so Taiji can clear the startup command. Color arguments support `#RRGGBB`. Named colors remain unsupported. |
 | Window behavior | Startup geometry estimates cell size. Runtime decoration and fullscreen changes, minimized startup, display selection, window role and startup notification need host support. Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
 | Input | The X11 Shift+wheel path in `src/zx/ui/view.c` passes a horizontal delta to `zx_ui_scroll_delta` but sends zero for both wheel axes. Ctrl+Shift+wheel zoom is unavailable. |
-| Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. Installed Rill workflows remain unverified. |
+| Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |
