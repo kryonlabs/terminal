@@ -168,8 +168,9 @@ color or clear it to return to the theme. Undo Close Tab restores the color.
 `%w` to the title supplied by the shell, and `%#` to the session number.
 Taiji uses the virtual directory from `TAIJI_DIRECTORY`.
 
-Undo Close Tab opens a fresh shell in the previous folder without replaying
-commands. Read-only mode blocks keyboard, paste and mouse input to the shell
+Undo Close Tab restores the tab's position and opens a fresh shell in its
+previous folder without replaying commands. Reopening a background tab keeps
+the current tab selected. Read-only mode blocks keyboard, paste and mouse input to the shell
 while allowing selection and scrolling. Ctrl+Enter confirms a multiline paste.
 Escape cancels it. The View menu toggles the toolbar independently of tabs. The toolbar can
 open tabs and windows, copy and paste, search text, switch tabs and open

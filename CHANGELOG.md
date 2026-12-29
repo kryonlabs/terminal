@@ -2,7 +2,8 @@
 
 - Select the last or requested startup tab and honor per-tab titles, colors, default folders, font and zoom options.
 - Pick tabs by name, set title colors and use folder, shell title and session number tokens.
-- Move, reopen and rename tabs, open windows and folders, and toggle the toolbar separately from tabs.
+- Move and rename tabs, reopen them in place, and keep focus when restoring a background tab.
+- Open windows and folders and toggle the toolbar separately from tabs.
 - Keep restored tabs separate for each Taiji root and the desktop, including title colors.
 - Add copy-on-select, cursor blinking and tab cycling preferences.
 - Protect read-only tabs, confirm multiline pastes and confirm closing several tabs.

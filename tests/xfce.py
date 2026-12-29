@@ -10,6 +10,15 @@ def titles():
     return [line.split('"')[1] for line in tree.splitlines() if '"' in line]
 
 
+def check_keys(program, win, steps):
+    for key, expected in steps:
+        sp.check_call(['xdotool', 'key', '--delay', '35', key])
+        time.sleep(.25)
+        actual = sp.check_output(['xdotool', 'getwindowname', win], text=True).strip()
+        print(program, key, actual, flush=True)
+        assert actual == expected, (program, key, actual, expected)
+
+
 def check(program, expected, args):
     with sp.Popen([program, '--disable-server', *args]) as child:
         try:
@@ -60,14 +69,18 @@ with tempfile.TemporaryDirectory() as home:
                     time.sleep(.2)
                     actual = sp.check_output(['xdotool', 'getwindowname', win], text=True).strip()
                     assert actual == expected, (program, button, actual, expected)
-                for key, expected in [('ctrl+shift+Page_Up', 'Gamma'), ('alt+3', 'Beta'),
-                                      ('ctrl+Page_Up', 'Gamma'), ('ctrl+shift+w', 'Beta'),
-                                      ('ctrl+shift+d', 'Gamma')]:
-                    sp.check_call(['xdotool', 'key', '--delay', '35', key])
-                    time.sleep(.25)
-                    actual = sp.check_output(['xdotool', 'getwindowname', win], text=True).strip()
-                    print(program, key, actual, flush=True)
-                    assert actual == expected, (key, actual, expected)
+                check_keys(program, win, [
+                    ('ctrl+shift+Page_Up', 'Gamma'), ('alt+3', 'Beta'),
+                    ('ctrl+Page_Up', 'Gamma'), ('ctrl+shift+w', 'Beta'),
+                    ('ctrl+shift+d', 'Gamma'), ('alt+3', 'Beta'), ('alt+2', 'Gamma')])
+                # Close Alpha in the background. Check it really disappeared,
+                # then verify undo restores its position without taking focus.
+                sp.check_call(['xdotool', 'mousemove', '--window', win, '25', '43',
+                               'click', '2'])
+                time.sleep(.25)
+                check_keys(program, win, [
+                    ('alt+1', 'Gamma'), ('ctrl+shift+d', 'Gamma'),
+                    ('alt+1', 'Alpha'), ('alt+2', 'Gamma'), ('alt+3', 'Beta')])
             finally:
                 child.terminate()
                 child.wait(timeout=3)

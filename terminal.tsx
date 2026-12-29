@@ -72,6 +72,12 @@ interface Tab {
   restoreOffset: number;
 }
 
+interface ClosedTab {
+  launch: LaunchTab;
+  position: number;
+  active: boolean;
+}
+
 interface MenuItem {
   id: string;
   label: string;
@@ -148,7 +154,7 @@ function launchWindow(args: string[]): void {
 let previousTab = 0;
 let dialogTab = 0;
 let pendingPaste = "";
-const closedTabs: LaunchTab[] = [];
+const closedTabs: ClosedTab[] = [];
 
 function activate(id: number): void {
   menu.value = "";
@@ -161,7 +167,7 @@ function activate(id: number): void {
   focus("terminal-pane");
 }
 
-function add(spec: LaunchTab, restoreOffset = 0): number {
+function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
   const config = profile(zoom.value, spec);
   const id = terminalOpen(pool, spec.shell, spec.cwd, spec.command, config.history);
   if (!id) {
@@ -184,7 +190,7 @@ function add(spec: LaunchTab, restoreOffset = 0): number {
     launch: spec,
     restoreOffset
   });
-  activate(id);
+  if (select) activate(id);
   return id;
 }
 
@@ -297,12 +303,16 @@ function closeTab(id: number): void {
   // Reopen a fresh shell. Never repeat the previous process or command.
   if (closedTabs.length >= 32) closedTabs.shift();
   closedTabs.push({
-    cwd: terminalDirectory(pool, id) || current.launch.cwd,
-    shell: current.launch.shell,
-    command: "",
-    title: current.manualTitle,
-    titleColor: current.launch.titleColor,
-    hold: false
+    position: index,
+    active: active.value === id,
+    launch: {
+      cwd: terminalDirectory(pool, id) || current.launch.cwd,
+      shell: current.launch.shell,
+      command: "",
+      title: current.manualTitle,
+      titleColor: current.launch.titleColor,
+      hold: false
+    }
   });
   terminalClose(pool, id);
   const remaining: Tab[] = [];
@@ -1087,8 +1097,14 @@ function command(id: string): void {
     return;
   }
   if (id === "undo") {
-    const spec = closedTabs.pop();
-    if (spec && !add(spec)) closedTabs.push(spec);
+    const closed = closedTabs.pop();
+    if (!closed) return;
+    if (add(closed.launch, 0, closed.active)) {
+      const last = tabs.value.length - 1;
+      reorder(last, Math.min(last, closed.position));
+    } else {
+      closedTabs.push(closed);
+    }
     return;
   }
   if (id === "toolbar") {
