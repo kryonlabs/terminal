@@ -89,6 +89,7 @@ export const settings: Setting[] = [
     hint: "narrow or wide"
   },
   { key: "auto_hide_mouse", label: "Auto-hide mouse", initial: "false" },
+  { key: "warn_paste", label: "Warn before multiline paste", initial: "true" },
   { key: "copy_on_select", label: "Copy on select", initial: "false" },
   { key: "cursor_blink", label: "Blink cursor", initial: "true" },
   { key: "cycle_tabs", label: "Cycle tabs", initial: "true" },
@@ -326,7 +327,12 @@ export function validate(entry: Setting, text: string): boolean {
   return entry.key === "working_directory" || entry.key === "command" || text !== "";
 }
 
-export function profile(zoom: number, tab: LaunchTab, changedKey = "", changedValue = "") {
+export function profile(
+  zoom: number,
+  tab: LaunchTab,
+  changedKey = "",
+  changedValue = ""
+) {
   function get(key: string): string {
     return key === changedKey ? changedValue : value(key);
   }
@@ -348,7 +354,7 @@ export function profile(zoom: number, tab: LaunchTab, changedKey = "", changedVa
 
 export function defaultTab(cwd: string): LaunchTab {
   return {
-    shell: env("TAIJI_ROOT") ? (env("SHELL") || value("shell")) : value("shell"),
+    shell: env("TAIJI_ROOT") ? env("SHELL") || value("shell") : value("shell"),
     cwd: cwd || value("working_directory"),
     command: env("TAIJI_ROOT") ? "" : value("command"),
     title: "",
@@ -494,7 +500,14 @@ export function launchOptions(): Launch {
         tab.initialTitle = text;
       } else if (flag === "--dynamic-title-mode") {
         launch.sessionEligible = false;
-        const mode = text === "before" ? "prepend" : text === "after" ? "append" : text === "none" ? "ignore" : text;
+        const mode =
+          text === "before"
+            ? "prepend"
+            : text === "after"
+              ? "append"
+              : text === "none"
+                ? "ignore"
+                : text;
         if (entry && validate(entry, mode)) {
           tab.titleMode = mode;
         }
@@ -507,7 +520,7 @@ export function launchOptions(): Launch {
       } else if (flag === "--font" && text) {
         const words = text.split(" ");
         const last = words[words.length - 1];
-        const size = Math.round(Number(last) * 4 / 3);
+        const size = Math.round((Number(last) * 4) / 3);
         if (words.length > 1 && size >= 8 && size <= 72) {
           overrides["font_size"] = String(size);
           overrides["terminal_font"] = text.slice(0, text.length - last.length - 1);
@@ -516,7 +529,8 @@ export function launchOptions(): Launch {
         }
       } else if (flag === "--zoom") {
         const level = Number(text);
-        if (level >= -7 && level <= 7 && level === Math.floor(level)) launch.zoom = level;
+        if (level >= -7 && level <= 7 && level === Math.floor(level))
+          launch.zoom = level;
       } else if (flag === "--working-directory") {
         explicitDirectory = true;
         launch.sessionEligible = false;

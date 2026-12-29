@@ -57,6 +57,7 @@ interface Tab {
   id: number;
   title: string;
   manualTitle: string;
+  readOnly: boolean;
   hold: boolean;
   status: number;
   launch: LaunchTab;
@@ -109,6 +110,8 @@ let initialized = false;
 let pointerInside = false;
 let closing = false;
 let previousTab = 0;
+let dialogTab = 0;
+let pendingPaste = "";
 const closedTabs: LaunchTab[] = [];
 
 function activate(id: number): void {
@@ -138,6 +141,7 @@ function add(spec: LaunchTab, restoreOffset = 0): number {
     id,
     title: "",
     manualTitle: spec.title,
+    readOnly: false,
     hold: spec.hold,
     status: -1,
     launch: spec,
@@ -213,6 +217,7 @@ function closeTab(id: number): void {
   if (index < 0) {
     return;
   }
+  if (dialog.value && dialogTab === id) closeDialog();
   const current = tabs.value[index];
   // Reopen a fresh shell. Never repeat the previous process or command.
   if (closedTabs.length >= 32) closedTabs.shift();
@@ -243,7 +248,11 @@ function cycle(by: number): void {
   const list = tabs.value;
   if (list.length) {
     const index = tabIndex(active.value);
-    if (value("cycle_tabs") === "false" && (index + by < 0 || index + by >= list.length)) return;
+    if (
+      value("cycle_tabs") === "false" &&
+      (index + by < 0 || index + by >= list.length)
+    )
+      return;
     activate(list[(index + by + list.length) % list.length].id);
   }
 }
@@ -313,7 +322,14 @@ function title(tab: Tab): string {
 
 function windowTitle(): string {
   const index = tabIndex(active.value);
-  return index < 0 ? "Terminal" : title(tabs.value[index]);
+  return index < 0
+    ? "Terminal"
+    : title(tabs.value[index]) + (tabs.value[index].readOnly ? " [Read-Only]" : "");
+}
+
+function readOnly(): boolean {
+  const index = tabIndex(active.value);
+  return index >= 0 && tabs.value[index].readOnly;
 }
 
 function frame(now: number): boolean {
@@ -407,9 +423,17 @@ function openLink(link: string): void {
 }
 
 function paste(usePrimary: boolean): void {
-  if (active.value) {
+  if (active.value && !readOnly()) {
     const text = usePrimary && primary ? primary : readClipboard();
     if (text) {
+      if (
+        value("warn_paste") === "true" &&
+        (text.indexOf("\n") >= 0 || text.indexOf("\r") >= 0)
+      ) {
+        pendingPaste = text;
+        beginDialog("confirm-paste");
+        return;
+      }
       terminalPaste(pool, active.value, text);
       lastInput = time;
     }
@@ -427,13 +451,21 @@ function setZoom(next: number): void {
 function beginDialog(id: string): void {
   const setting = findSetting(id);
   input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
-  if (id === "rename" && active.value) input.value = tabs.value[tabIndex(active.value)].manualTitle;
+  if (id === "rename" && active.value)
+    input.value = tabs.value[tabIndex(active.value)].manualTitle;
   message.value = "";
+  dialogTab = active.value;
   dialog.value = id;
-  focus(id === "about" ? "terminal-dialog-close" : "terminal-dialog-input");
+  focus(
+    id === "about" || id === "confirm-paste" || id === "close-others"
+      ? "terminal-dialog-close"
+      : "terminal-dialog-input"
+  );
 }
 
 function closeDialog(): void {
+  pendingPaste = "";
+  dialogTab = 0;
   dialog.value = "";
   focus("terminal-pane");
 }
@@ -454,6 +486,25 @@ function search(direction: number, text: string): void {
 
 function applySetting(): void {
   const id = dialog.value;
+  if (id === "confirm-paste") {
+    if (active.value === dialogTab && !readOnly() && pendingPaste) {
+      terminalPaste(pool, active.value, pendingPaste);
+      lastInput = time;
+    }
+    closeDialog();
+    return;
+  }
+  if (id === "close-others") {
+    const keep = dialogTab;
+    closeDialog();
+    if (tabIndex(keep) >= 0) {
+      for (let index = tabs.value.length - 1; index >= 0; index--) {
+        const target = tabs.value[index].id;
+        if (target !== keep) closeTab(target);
+      }
+    }
+    return;
+  }
   if (id === "rename") {
     const index = tabIndex(active.value);
     if (index >= 0) tabs.value[index].manualTitle = trim(input.value);
@@ -521,7 +572,11 @@ const find: MenuItem = { id: "find", label: "Find    Ctrl+Shift+F" };
 const separator: MenuItem = { id: "separator", label: "", kind: "separator" };
 
 function profileItems(): MenuItem[] {
-  const items: MenuItem[] = [{ id: "rename", label: "Set Title…    Ctrl+Shift+S" }, separator];
+  const items: MenuItem[] = [
+    { id: "read-only", label: "Toggle Read-Only" },
+    { id: "rename", label: "Set Title…    Ctrl+Shift+S" },
+    separator
+  ];
   for (let index = 0; index < settings.length; index++) {
     const entry = settings[index];
     items.push({ id: entry.key, label: `${entry.label}…` });
@@ -533,9 +588,15 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
   {
     id: "file",
     label: "File",
-    items: [newTab, { id: "window", label: "New Window    Ctrl+Shift+N" },
+    items: [
+      newTab,
+      { id: "window", label: "New Window    Ctrl+Shift+N" },
       { id: "folder", label: "Open File Manager Here" },
-      { id: "undo", label: "Undo Close Tab    Ctrl+Shift+D" }, close, separator, { id: "quit", label: "Quit    Ctrl+Shift+Q" }]
+      { id: "undo", label: "Undo Close Tab    Ctrl+Shift+D" },
+      close,
+      separator,
+      { id: "quit", label: "Quit    Ctrl+Shift+Q" }
+    ]
   },
   {
     id: "edit",
@@ -574,6 +635,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       newTab,
       close,
       separator,
+      { id: "close-others", label: "Close Other Tabs…" },
       { id: "left", label: "Move Tab Left    Ctrl+Shift+PgUp" },
       { id: "right", label: "Move Tab Right    Ctrl+Shift+PgDn" },
       { id: "last", label: "Last Active Tab" },
@@ -600,13 +662,21 @@ function command(id: string): void {
   menu.value = "";
   context.value = false;
   focus("terminal-pane");
+  if (id === "read-only") {
+    const index = tabIndex(active.value);
+    if (index >= 0) tabs.value[index].readOnly = !readOnly();
+    return;
+  }
   if (id === "window" || id === "folder") {
     const path = active.value ? terminalDirectory(pool, active.value) : "";
     if (!path) {
       notice.value = "Could not locate the current directory.";
       return;
     }
-    const result = id === "window" ? desktopRequest({ op: "terminal", path }) : desktopRequest({ op: "open", path });
+    const result =
+      id === "window"
+        ? desktopRequest({ op: "terminal", path })
+        : desktopRequest({ op: "open", path });
     if (!result.ok) notice.value = result.message;
     return;
   }
@@ -720,6 +790,10 @@ function openMenu(id: string): boolean {
 }
 
 function key(event: KeyEvent): boolean {
+  if (dialog.value === "confirm-paste" && event.ctrlKey && event.key === "Enter") {
+    applySetting();
+    return true;
+  }
   if (!available) {
     if (event.ctrlKey && event.shiftKey && lowerAscii(event.key) === "q") {
       quit();
@@ -816,10 +890,16 @@ function key(event: KeyEvent): boolean {
     terminalScroll(pool, active.value, name === "pageup" ? 1 : -1, true);
     return true;
   }
-  if (event.shiftKey && !event.ctrlKey && !event.altKey && (name === "arrowup" || name === "arrowdown")) {
+  if (
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    (name === "arrowup" || name === "arrowdown")
+  ) {
     terminalScroll(pool, active.value, name === "arrowup" ? 1 : -1, false);
     return true;
   }
+  if (readOnly()) return true;
   const choice =
     name === "backspace"
       ? value("backspace_binding")
@@ -864,7 +944,7 @@ function point(
       event.clientY - pane.y,
       mode,
       button,
-      mods(event)
+      readOnly() ? 1 : mods(event)
     )
   );
 }
@@ -991,6 +1071,8 @@ function openContext(event: PointerEvent): boolean {
 }
 
 function settingTitle(entry: Setting | undefined): string {
+  if (dialog.value === "confirm-paste") return "Paste multiple lines?";
+  if (dialog.value === "close-others") return "Close other tabs?";
   if (dialog.value === "rename") return "Set Title";
   return dialog.value === "find"
     ? "Find"
@@ -1015,10 +1097,28 @@ function terminalDialog() {
         <h2 className="mui-h6">{settingTitle(entry)}</h2>
         {dialog.value === "about" ? (
           <p>Kryon Terminal for Ziran</p>
+        ) : dialog.value === "confirm-paste" ? (
+          <div>
+            <p>
+              Line breaks can run commands. Press Ctrl+Enter to paste.
+            </p>
+            <p>
+              {pendingPaste.slice(0, 200)}
+              {pendingPaste.length > 200 ? "…" : ""}
+            </p>
+          </div>
+        ) : dialog.value === "close-others" ? (
+          <p>Processes in the other tabs will stop. Unsaved work may be lost.</p>
         ) : (
           <div className="mui-form-control">
             <label for="terminal-dialog-input">
-              {dialog.value === "find" ? "Find text" : dialog.value === "rename" ? "Title (leave empty for automatic)" : entry ? entry.label : "Value"}
+              {dialog.value === "find"
+                ? "Find text"
+                : dialog.value === "rename"
+                  ? "Title (leave empty for automatic)"
+                  : entry
+                    ? entry.label
+                    : "Value"}
             </label>
             <input
               id="terminal-dialog-input"
@@ -1050,7 +1150,13 @@ function terminalDialog() {
           className="mui-filled"
           onClick={applySetting}
         >
-          {dialog.value === "find" ? "Find" : "Save"}
+          {dialog.value === "confirm-paste"
+            ? "Paste"
+            : dialog.value === "close-others"
+              ? "Close Other Tabs"
+              : dialog.value === "find"
+                ? "Find"
+                : "Save"}
         </button>
       </DialogActions>
     </Dialog>
@@ -1062,6 +1168,7 @@ const contextItems: MenuItem[] = [
   { id: "copy-link", label: "Copy Link Address", link: true },
   copyItem,
   pasteItem,
+  { id: "read-only", label: "Toggle Read-Only" },
   { id: "primary", label: "Paste Primary Selection" },
   selectAll,
   find,
@@ -1090,7 +1197,10 @@ const terminalOutput = (
     session={() => (active.value ? { pool, id: active.value } : null)}
     poll={false}
     interactive={false}
-    blink={() => value("cursor_blink") === "false" || Math.floor((time - lastInput) / 500) % 2 === 0}
+    blink={() =>
+      value("cursor_blink") === "false" ||
+      Math.floor((time - lastInput) / 500) % 2 === 0
+    }
     className={
       linkHovered.value ? "terminal-pane terminal-link-hover" : "terminal-pane"
     }
@@ -1159,12 +1269,27 @@ export default (
           />
         ))}
       </header>
-      <div className="terminal-menubar" when={toolbar.value && available} role="toolbar" aria-label="Terminal actions">
-        <button className="terminal-menu-trigger" onClick={() => command("new")}>New Tab</button>
-        <button className="terminal-menu-trigger" onClick={() => command("window")}>New Window</button>
-        <button className="terminal-menu-trigger" onClick={() => command("copy")}>Copy</button>
-        <button className="terminal-menu-trigger" onClick={() => command("paste")}>Paste</button>
-        <button className="terminal-menu-trigger" onClick={() => command("find")}>Find</button>
+      <div
+        className="terminal-menubar"
+        when={toolbar.value && available}
+        role="toolbar"
+        aria-label="Terminal actions"
+      >
+        <button className="terminal-menu-trigger" onClick={() => command("new")}>
+          New Tab
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("window")}>
+          New Window
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("copy")}>
+          Copy
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("paste")}>
+          Paste
+        </button>
+        <button className="terminal-menu-trigger" onClick={() => command("find")}>
+          Find
+        </button>
       </div>
       <div
         className="terminal-tabs"
@@ -1199,6 +1324,7 @@ export default (
               onPointerCancel={endTabDrag}
             >
               {title(tab)}
+              {tab.readOnly ? " [Read-Only]" : ""}
             </button>
             <button
               className="terminal-tab-close"
