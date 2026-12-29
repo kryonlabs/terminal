@@ -99,6 +99,13 @@ export const settings: Setting[] = [
   { key: "auto_hide_mouse", label: "Auto-hide mouse", initial: "false" },
   { key: "confirm_close", label: "Confirm closing multiple tabs", initial: "true" },
   { key: "warn_paste", label: "Warn before multiline paste", initial: "true" },
+  {
+    key: "right_click_action",
+    label: "Right-click action",
+    initial: "menu",
+    hint: "menu, clipboard, selection or copy"
+  },
+  { key: "middle_click_opens_uri", label: "Open links with middle click", initial: "false" },
   { key: "copy_on_select", label: "Copy on select", initial: "false" },
   { key: "cursor_blink", label: "Blink cursor", initial: "true" },
   { key: "cycle_tabs", label: "Cycle tabs", initial: "true" },
@@ -324,6 +331,9 @@ export function validate(entry: Setting, text: string): boolean {
   }
   if (entry.initial === "true" || entry.initial === "false") {
     return text === "true" || text === "false";
+  }
+  if (entry.key === "right_click_action") {
+    return text === "menu" || text === "clipboard" || text === "selection" || text === "copy";
   }
   if (entry.key === "cursor_style") {
     return text === "block" || text === "underline" || text === "bar";

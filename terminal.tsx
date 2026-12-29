@@ -91,6 +91,7 @@ const toolbar = signal(launch.toolbar);
 const menubar = signal(launch.menubar);
 const context = signal(false);
 const contextLink = signal("");
+const tabContext = signal(false);
 const linkHovered = signal(false);
 const contextPosition = signal({ x: 0, y: 0 });
 const dialog = signal("");
@@ -546,7 +547,7 @@ function openLink(link: string): void {
 
 function paste(usePrimary: boolean): void {
   if (active.value && !readOnly()) {
-    const text = usePrimary && primary ? primary : readClipboard();
+    const text = usePrimary ? primary : readClipboard();
     if (text) {
       if (
         value("warn_paste") === "true" &&
@@ -876,6 +877,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       pasteItem,
       selectAll,
       { id: "copy-input", label: "Copy Input to All Tabs…" },
+      { id: "primary", label: "Paste Primary Selection" },
       separator,
       find,
       { id: "next-match", label: "Find Next    Ctrl+Shift+G" },
@@ -1084,7 +1086,6 @@ function mods(event: KeyEvent | PointerEvent | WheelEvent): number {
 }
 
 function openMenu(id: string): boolean {
-  menubar.value = true;
   menu.value = id;
   for (let i = 0; i < groups.length; i++) {
     const group = groups[i];
@@ -1305,7 +1306,8 @@ function linkAt(event: PointerEvent): string {
 function pointerDown(event: PointerEvent): void {
   showMouse();
   focus("terminal-pane");
-  if (event.button === 0 && (event.ctrlKey || event.altKey)) {
+  const openWithMiddle = value("middle_click_opens_uri") === "true";
+  if (openWithMiddle ? event.button === 1 : event.button === 0 && (event.ctrlKey || event.altKey)) {
     const link = linkAt(event);
     if (link) {
       linkPressed = true;
@@ -1345,7 +1347,7 @@ function setLinkHover(hovered: boolean): void {
 }
 
 function pointerUp(event: PointerEvent): void {
-  if (linkPressed && event.button === 0) {
+  if (linkPressed) {
     linkPressed = false;
     return;
   }
@@ -1390,20 +1392,34 @@ function wheel(event: WheelEvent): boolean {
   return true;
 }
 
+function openTabContext(event: PointerEvent, id: number): boolean {
+  if (dialog.value) return false;
+  activate(id);
+  tabContext.value = true;
+  contextPosition.value = { x: event.clientX, y: event.clientY };
+  context.value = true;
+  focus("terminal-context-rename");
+  return true;
+}
+
 function openContext(event: PointerEvent): boolean {
-  if (!active.value) {
-    return false;
+  if (!active.value) return false;
+  if (point(event, 0, 3)) {
+    point(event, 2, 3);
+    return true;
   }
-  if (!event.shiftKey && terminalSelection(pool, active.value)) {
+  const action = event.shiftKey ? "menu" : value("right_click_action");
+  if (action === "clipboard" || action === "selection") {
+    paste(action === "selection");
+  } else if (action === "copy" && terminalSelection(pool, active.value)) {
     copy();
     point(event, 4, 3);
-  } else if (!point(event, 0, 3)) {
+  } else {
+    tabContext.value = false;
     contextLink.value = linkAt(event);
     contextPosition.value = { x: event.clientX, y: event.clientY };
     context.value = true;
     focus("terminal-context-copy");
-  } else {
-    point(event, 2, 3);
   }
   return true;
 }
@@ -1573,6 +1589,17 @@ function terminalDialog() {
   );
 }
 
+const tabContextItems: MenuItem[] = [
+  { id: "rename", label: "Set Title…    Ctrl+Shift+S" },
+  { id: "title-color", label: "Set Title Color…" },
+  { id: "left", label: "Move Tab Left" },
+  { id: "right", label: "Move Tab Right" },
+  { id: "read-only", label: "Toggle Read-Only" },
+  { id: "close-others", label: "Close Other Tabs…" },
+  close,
+  newTab
+];
+
 const contextItems: MenuItem[] = [
   { id: "open-link", label: "Open Link", link: true },
   { id: "copy-link", label: "Copy Link Address", link: true },
@@ -1658,7 +1685,7 @@ export default (
     >
       <header
         className="terminal-menubar"
-        when={!launch.preferences && menubar.value}
+        when={!launch.preferences && (menubar.value || menu.value !== "")}
         aria-label="Terminal menu"
       >
         {groups.map((group) => (
@@ -1746,6 +1773,7 @@ export default (
                   }
                 }
               }}
+              onContextMenu={(event: PointerEvent) => openTabContext(event, tab.id)}
               onPointerMove={moveTab}
               onPointerUp={endTabDrag}
               onPointerCancel={endTabDrag}
@@ -1792,7 +1820,7 @@ export default (
         className="mui-menu"
       >
         <div role="menu" aria-label="Terminal actions">
-          {contextItems.map((item) => (
+          {(tabContext.value ? tabContextItems : contextItems).map((item) => (
             <button
               id={`terminal-context-${item.id}`}
               when={!item.link || contextLink.value !== ""}

@@ -14,3 +14,4 @@
 - Print help, version and ANSI colors from the command line and set the X11 class, icon and window position.
 - Search preferences from Edit or --preferences and choose window and tab controls.
 - Adjust drop-down size, position, tabs and borders, and open new tabs next to the current one.
+- Right-click tabs for actions, configure pane clicks, and reveal a hidden menubar temporarily with F10.

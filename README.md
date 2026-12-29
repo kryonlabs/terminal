@@ -91,10 +91,13 @@ Drop local files into the terminal pane to insert shell-quoted paths, each
 followed by a space. Drops respect the current namespace and read-only mode.
 Drag the scrollbar to browse history. Hold Shift while dragging to select
 text in applications such as Vim that handle mouse events themselves.
-Drag a tab to reorder it. Right-click copies and clears the current selection.
-Shift+right-click opens the terminal context menu with a selection active.
+Drag a tab to reorder it. Right-click a tab to rename, move or close it.
+In the pane, right-click opens a menu. Set **Right-click action** to
+`clipboard` or `selection` to paste, or `copy` to copy and clear a selection.
+Shift+right-click opens the context menu regardless of that setting.
 Ctrl-click or Alt-click opens an OSC 8 link, printed HTTP URL or email
-address. Right-click a link to open it or copy its address.
+address. Enable **Open links with middle click** to use the middle button
+instead. Use the context menu on a link to open it or copy its address.
 
 `--drop-down` opens an undecorated window centered along the top of the
 active monitor at 80 percent of its width and 50 percent of its height.
@@ -115,13 +118,13 @@ and stops every tab's shell before Terminal exits.
 | Shift+Up / Shift+Down | Scroll one line |
 | Shift+Home / Shift+End | Go to the beginning or end of history |
 | Wheel over tabs | Switch tabs without wrapping |
-| Ctrl+Shift+M / F10 | Toggle the menubar or open the File menu |
+| Ctrl+Shift+M / F10 | Toggle the menubar or temporarily open the File menu |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+Page Up / Ctrl+Page Down | Previous or next tab |
 | Alt+1 through Alt+9 | Switch directly to a tab |
 | Ctrl+Shift+C / Ctrl+Insert | Copy selection |
 | Ctrl+Shift+V / Shift+Insert | Paste system clipboard |
-| Middle click in pane | Paste Terminal's primary selection or system clipboard |
+| Middle click in pane | Paste the latest text selected in this Terminal window |
 | Ctrl+Shift+F / G / B | Find, find next or find previous |
 | Shift+Page Up / Shift+Page Down | Scroll one page |
 | Ctrl++ / Ctrl+- / Ctrl+0 | Zoom in, out or reset |
@@ -157,7 +160,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-dropdown check-drop check-contents check-windows check-taiji check-restore`.
+After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-dropdown check-mouse check-drop check-contents check-windows check-taiji check-restore`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, dbus-run-session, Python Xlib and GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
