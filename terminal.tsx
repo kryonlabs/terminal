@@ -92,6 +92,8 @@ const contextLink = signal("");
 const linkHovered = signal(false);
 const contextPosition = signal({ x: 0, y: 0 });
 const dialog = signal("");
+const filter = signal("");
+let editingPreferences = false;
 const input = signal("");
 const message = signal("");
 const query = signal("");
@@ -371,6 +373,7 @@ function title(tab: Tab): string {
 }
 
 function windowTitle(): string {
+  if (launch.preferences) return "Terminal Preferences";
   const index = tabIndex(active.value);
   return index < 0
     ? "Terminal"
@@ -390,6 +393,10 @@ function frame(now: number): boolean {
   }
   if (!initialized) {
     initialized = true;
+    if (launch.preferences) {
+      beginDialog("preferences");
+      return true;
+    }
     if (!available) {
       return appearanceChanged;
     }
@@ -512,14 +519,38 @@ function setZoom(next: number): void {
   }
 }
 
+function matchesPreference(entry: Setting): boolean {
+  return lowerAscii(entry.label).indexOf(lowerAscii(trim(filter.value))) >= 0;
+}
+
+function editPreference(entry: Setting): void {
+  editingPreferences = true;
+  beginDialog(entry.key);
+  if (entry.initial === "true" || entry.initial === "false") {
+    input.value = input.value === "true" ? "false" : "true";
+    applySetting();
+  }
+}
+
+function preferenceText(entry: Setting): string {
+  const text = value(entry.key);
+  if (entry.initial === "true" || entry.initial === "false")
+    return text === "true" ? "On" : "Off";
+  return text || "None";
+}
+
 function beginDialog(id: string): void {
   const setting = findSetting(id);
   input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
   if (id === "rename" && active.value)
     input.value = tabs.value[tabIndex(active.value)].manualTitle;
   message.value = "";
-  dialogTab = active.value;
+  dialogTab = id === "preferences" || setting ? 0 : active.value;
   dialog.value = id;
+  if (id === "preferences") {
+    focus("terminal-filter");
+    return;
+  }
   focus(
     id === "about" || id === "confirm-paste" || id === "close-others"
       ? "terminal-dialog-close"
@@ -528,6 +559,16 @@ function beginDialog(id: string): void {
 }
 
 function closeDialog(): void {
+  if (editingPreferences) {
+    editingPreferences = false;
+    beginDialog("preferences");
+    return;
+  }
+  if (launch.preferences) {
+    quit();
+    return;
+  }
+  filter.value = "";
   pendingPaste = "";
   dialogTab = 0;
   dialog.value = "";
@@ -723,6 +764,7 @@ const copyItem: MenuItem = { id: "copy", label: "Copy    Ctrl+Shift+C" };
 const pasteItem: MenuItem = { id: "paste", label: "Paste    Ctrl+Shift+V" };
 const selectAll: MenuItem = { id: "select-all", label: "Select All    Ctrl+Shift+A" };
 const find: MenuItem = { id: "find", label: "Find    Ctrl+Shift+F" };
+const preferences: MenuItem = { id: "preferences", label: "Preferences…" };
 const separator: MenuItem = { id: "separator", label: "", kind: "separator" };
 
 function profileItems(): MenuItem[] {
@@ -764,7 +806,9 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       separator,
       find,
       { id: "next-match", label: "Find Next    Ctrl+Shift+G" },
-      { id: "previous-match", label: "Find Previous    Ctrl+Shift+B" }
+      { id: "previous-match", label: "Find Previous    Ctrl+Shift+B" },
+      separator,
+      preferences
     ]
   },
   {
@@ -1250,6 +1294,7 @@ function openContext(event: PointerEvent): boolean {
 }
 
 function settingTitle(entry: Setting | undefined): string {
+  if (dialog.value === "preferences") return "Terminal Preferences";
   if (dialog.value === "confirm-paste") return "Paste multiple lines?";
   if (dialog.value === "close-others") return "Close other tabs?";
   if (dialog.value === "copy-input") return "Copy Input to All Tabs";
@@ -1271,12 +1316,50 @@ function terminalDialog() {
       id="terminal-dialog"
       open={() => dialog.value !== ""}
       label={() => settingTitle(entry)}
-      width={() => 380}
+      width={() => (dialog.value === "preferences" ? 540 : 380)}
+      scrollable={true}
       onCancel={closeDialog}
     >
       <DialogBody>
         <h2 className="mui-h6">{settingTitle(entry)}</h2>
-        {dialog.value === "about" ? (
+        {dialog.value === "preferences" ? (
+          <div className="terminal-preferences">
+            <input
+              id="terminal-filter"
+              aria-label="Filter preferences"
+              placeholder="Filter preferences"
+              value={filter.value}
+              onInput={(text: string) => {
+                filter.value = text;
+              }}
+              onKeyDown={(event: KeyEvent) => {
+                if (event.key !== "Enter") return false;
+                for (let index = 0; index < settings.length; index++) {
+                  if (matchesPreference(settings[index])) {
+                    editPreference(settings[index]);
+                    break;
+                  }
+                }
+                return true;
+              }}
+            />
+            <div className="terminal-preference-list">
+              {settings.map((item) => (
+                <button
+                  key={item.key}
+                  when={matchesPreference(item)}
+                  className="terminal-preference"
+                  onClick={() => editPreference(item)}
+                >
+                  <span>{item.label}</span>
+                  <span className="terminal-preference-value">
+                    {preferenceText(item)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : dialog.value === "about" ? (
           <p>Kryon Terminal for Ziran</p>
         ) : dialog.value === "confirm-paste" ? (
           <div>
@@ -1331,12 +1414,14 @@ function terminalDialog() {
       </DialogBody>
       <DialogActions>
         <button id="terminal-dialog-close" className="mui-text" onClick={closeDialog}>
-          {dialog.value === "about" || dialog.value === "copy-input"
+          {dialog.value === "preferences" ||
+          dialog.value === "about" ||
+          dialog.value === "copy-input"
             ? "Close"
             : "Cancel"}
         </button>
         <button
-          when={dialog.value !== "about"}
+          when={dialog.value !== "about" && dialog.value !== "preferences"}
           className="mui-filled"
           onClick={applySetting}
         >
@@ -1364,6 +1449,7 @@ const contextItems: MenuItem[] = [
   { id: "primary", label: "Paste Primary Selection" },
   selectAll,
   find,
+  preferences,
   { id: "menubar", label: "Toggle Menubar    Ctrl+Shift+M" },
   newTab
 ];
@@ -1421,8 +1507,8 @@ export default (
   <window
     title={windowTitle()}
     windowClass={launch.windowClass}
-    w={launch.width}
-    h={launch.dropdown ? Math.min(launch.height, 420) : launch.height}
+    w={launch.preferences ? 590 : launch.width}
+    h={launch.preferences ? 580 : launch.dropdown ? Math.min(launch.height, 420) : launch.height}
     bg="#000000"
     decorated={launch.borders}
     alwaysOnTop={launch.dropdown}
@@ -1441,7 +1527,7 @@ export default (
     >
       <header
         className="terminal-menubar"
-        when={menubar.value}
+        when={!launch.preferences && menubar.value}
         aria-label="Terminal menu"
       >
         {groups.map((group) => (
@@ -1464,7 +1550,7 @@ export default (
       </header>
       <div
         className="terminal-menubar"
-        when={toolbar.value && available}
+        when={!launch.preferences && toolbar.value && available}
         role="toolbar"
         aria-label="Terminal actions"
       >
@@ -1486,7 +1572,7 @@ export default (
       </div>
       <div
         className="terminal-tabs"
-        when={showTabs()}
+        when={!launch.preferences && showTabs()}
         role="tablist"
         onWheel={(event: WheelEvent) => {
           if (mods(event)) return false;
@@ -1536,6 +1622,7 @@ export default (
               {tab.readOnly ? " [Read-Only]" : ""}
             </button>
             <button
+              when={revision.value >= 0 && value("tab_close_buttons") === "true"}
               className="terminal-tab-close"
               aria-label={`Close ${title(tab)}`}
               onClick={() => {

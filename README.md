@@ -48,7 +48,13 @@ Serve the runner files under `build/` and the unchanged `terminal.zx` at the
 same HTTP path. Open `zx-runner.html?image=terminal.zx` there.
 
 Terminal reads and writes `$XDG_CONFIG_HOME/terminal/config`, or
-`~/.config/terminal/config`. The Terminal menu edits the shell, starting
+`~/.config/terminal/config`. Open **Edit → Preferences** or start
+`terminal --preferences` to edit the profile without opening a shell.
+Filter by name and press Enter to edit the first match or toggle a switch.
+Escape returns to the list. New windows use the saved menubar, toolbar and
+border settings unless overridden on the command line.
+
+The Terminal menu also edits the shell, starting
 folder, startup command, scrollback limit, font, colors, cursor style,
 key bindings and tab behavior. Saved profile changes apply to future tabs.
 Font, color, scrollback and cursor changes also apply to open tabs.
@@ -131,7 +137,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-options check-drop check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-drop check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, Python GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment

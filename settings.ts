@@ -101,6 +101,10 @@ export const settings: Setting[] = [
   { key: "copy_on_select", label: "Copy on select", initial: "false" },
   { key: "cursor_blink", label: "Blink cursor", initial: "true" },
   { key: "cycle_tabs", label: "Cycle tabs", initial: "true" },
+  { key: "show_menubar", label: "Show menubar in new windows", initial: "true" },
+  { key: "show_toolbar", label: "Show toolbar in new windows", initial: "false" },
+  { key: "show_borders", label: "Show window borders", initial: "true" },
+  { key: "tab_close_buttons", label: "Show tab close buttons", initial: "true" },
   { key: "always_show_tabs", label: "Always show tabs", initial: "false" },
   { key: "middle_click_closes_tab", label: "Middle click closes tab", initial: "true" },
   {
@@ -143,6 +147,7 @@ export interface Launch {
   maximize: boolean;
   fullscreen: boolean;
   windowClass?: string;
+  preferences: boolean;
 }
 
 const overrides: Record<string, string> = {};
@@ -398,12 +403,13 @@ export function launchOptions(): Launch {
     activeTab: -1,
     zoom: 0,
     sessionEligible: tab.command === "",
-    menubar: true,
-    toolbar: false,
+    preferences: false,
+    menubar: value("show_menubar") === "true",
+    toolbar: value("show_toolbar") === "true",
     width: 900,
     height: 580,
     dropdown: false,
-    borders: true,
+    borders: value("show_borders") === "true",
     maximize: false,
     fullscreen: false
   };
@@ -452,6 +458,11 @@ export function launchOptions(): Launch {
       }
       tab.command = command;
       break;
+    }
+    if (arg === "--preferences") {
+      launch.preferences = true;
+      launch.sessionEligible = false;
+      continue;
     }
     if (flag === "--drop-down") {
       launch.dropdown = true;

@@ -11,3 +11,4 @@
 - Insert shell-quoted paths when dropping local files into a terminal.
 - Jump to either end of history, control scrolling on keystrokes and use the wheel to switch tabs.
 - Print help, version and ANSI colors from the command line and set the X11 window class.
+- Search preferences from Edit or --preferences and choose window and tab controls.

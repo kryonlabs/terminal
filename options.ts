@@ -10,6 +10,7 @@ Session
   --default-working-directory PATH  Set the default starting folder
   -H, --hold                        Keep the tab after its command exits
   --active-tab                      Select this tab at startup
+  --preferences                     Edit preferences without starting a shell
   --restore-session                 Restore saved tabs on plain startup
 
 Appearance
