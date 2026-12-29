@@ -35,6 +35,7 @@ or personal profile is needed.
 | `check-shortcuts` | Compare unbound control letters including Ctrl+Shift+Y, Ctrl+I, Ctrl+J, Ctrl+M and Ctrl+Alt+Y in raw mode |
 | `check-looks` | Compare pixels for bold and faint text, twelve kinds of lines at three font sizes, box characters in three cell sizes, the cursor, cell spacing, the desktop font, blinking text, all five image styles, the colors of a desktop theme, varied tab backgrounds and a see-through window under a private compositing manager. Also compare the characters of a double-click and lines after a narrower and wider window |
 | `check-behavior` | Count the bells of the X server and read the urgency hint. Compare the changing color of a tab with new output, the bar that offers to relaunch a command, menu access keys, F10 with the arrow keys, the size of a new window, the opacity of Find, each zoom step, the focus reports to programs in two tabs, the wheel in history and in full-screen programs of 12 and 31 rows, and the window size that a program asks for. For Kryon, also load a preset and act as a notification area that uses the status icon |
+| `check-vt` | Send 179 control sequences to both and compare the replies, the cursor position and the copied screen: colors, modes, reports, editing, rectangles, tabs, margins, saved cursors, resets, wrapping at the right edge and what a cleared screen leaves in the history. Eight known differences are listed in the test |
 | `check-manager` | Under a private xfwm4, read `WM_WINDOW_ROLE`, the minimized start, `--display` and fullscreen from `--fullscreen` and F11. For Kryon, also toggle the borders and read `_NET_STARTUP_ID` |
 | `check-windows` | Find two distinct window titles from a single `--window` invocation, also using the ZX runner for Kryon |
 
@@ -163,7 +164,8 @@ Find operates on logical lines, with a limit of 1,048,576 UTF-16 units per line.
 | Rewrap off | Cuts lines for good in a narrower window. Xfce brings them back when it widens |
 | Curly underline | Stays inside its row, one pixel higher. An underline color has 3 bits per channel |
 | Reports | Names itself libvterm with its own version, so programs do not take it for VTE |
-| Modes | Also supports line feed mode 20, reverse wrapping and the mouse reports of rxvt |
+| Modes | Also supports line feed mode 20, reverse wrapping and the mouse reports of rxvt. Reports a blinking cursor in mode 12. Neither changes to 132 columns or defers drawing, but the replies about modes 3 and 2026 differ |
+| Copied tabs | A program that jumps over several tab stops at once leaves one tab for each |
 | Encodings | Reads four more sets and refuses to send part of a text, see above |
 | Status icon | Uses the StatusNotifier protocol. A panel that only shows legacy icons has none |
 | Relaunch bar | Is also in the **Terminal** menu, because Tab reaches the program instead of the bar |

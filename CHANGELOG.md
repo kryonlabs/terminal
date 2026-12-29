@@ -7,7 +7,7 @@
 - Let programs change colors, ask for a window size, save titles and see focus changes, as in Xfce Terminal.
 - Draw faint and overlined text and double, curly, dotted, dashed and colored underlines.
 - Send arrow keys for the wheel in full-screen programs without mouse support.
-- Copy tabs as tabs.
+- Copy tabs as tabs, and keep a cleared screen in the history.
 - Move a running tab to its own window or another one by dropping it there or with Detach Tab.
 - Show and hide one drop-down with --drop-down, slide it, hide it on focus loss and set its opacity.
 - Add tabs to the window used last with --tab.
