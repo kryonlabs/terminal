@@ -43,7 +43,8 @@ import {
   openPort,
   closePort,
   receiveMessage,
-  sendMessage
+  sendMessage,
+  startProgram
 } from "ziran/terminal/terminal";
 import { Dialog, DialogActions, DialogBody } from "ziran/ui/dialog";
 import { Popover } from "ziran/ui/popover";
@@ -225,17 +226,11 @@ function publishGuestTabs(): void {
 
 function launchWindow(args: string[]): string {
   const entry = launchWords()[0];
-  let words: string[] = ["/proc/self/exe"];
-  if (entry.slice(-3) === ".zx") words.push(entry);
+  // The image of a Taiji window belongs to the guest, whose shell opens it.
+  const words = [guest ? "terminal" : "/proc/self/exe"];
+  if (!guest && entry.slice(-3) === ".zx") words.push(entry);
   for (let i = 0; i < args.length; i++) words.push(args[i]);
-  if (guest && entry.slice(-3) === ".zx") {
-    // The image belongs to the guest, so its shell has to open it.
-    let line = "terminal";
-    for (let i = 0; i < args.length; i++) line += " " + shellQuote(args[i]);
-    words = [env("SHELL") || "", "-c", line];
-  }
-  const result = desktopRequest({ op: "action", path: env("PWD") || "/", argv: words });
-  return result.ok ? "" : result.message;
+  return startProgram(words, env(guest ? "TAIJI_DIRECTORY" : "PWD") || "/");
 }
 
 if (available && answered(launch, value("dropdown_parameters_once") === "true")) {
@@ -1558,15 +1553,17 @@ function command(id: string): void {
       notice.value = "Could not locate the current directory.";
       return;
     }
-    if (id === "window" && !env("TAIJI_ROOT")) {
+    if (id === "window") {
       const problem = launchWindow(["--working-directory", path]);
       if (problem) notice.value = problem;
       return;
     }
-    const result =
-      id === "window"
-        ? desktopRequest({ op: "terminal", path })
-        : desktopRequest({ op: "open", path });
+    if (guest) {
+      const problem = startProgram(["explorer", path], path);
+      if (problem) notice.value = problem;
+      return;
+    }
+    const result = desktopRequest({ op: "open", path });
     if (!result.ok) notice.value = result.message;
     return;
   }

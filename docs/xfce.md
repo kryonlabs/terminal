@@ -47,6 +47,7 @@ or personal profile is needed.
 | `check-restore` | Restore desktop and rooted Taiji tabs from a shared state directory and inspect actual child executables, roots and active tab |
 | `check-taiji` | Reject every other `--shell` in options, tabs and windows. Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor, copy a same-line regex match in the Taiji runner and request another window |
 | `check-encoding` | Also choose encodings by filter in the dialog, type and paste in each, change the default from Preferences with a tab that has its own choice, reopen that tab and restore the session |
+| `check-taiji-windows` | Install Taiji in a temporary home with this build and the SDK's current runner. Under a private xfwm4, detach a tab with an unfinished guest command, finish it in the new window and open a tab in its folder. From the guest prompt, run `terminal --tab`, `--window` and `--drop-down`, and open Explorer in the tab's folder |
 | `check-taiji-files` | Sample a guest background image, then try a host path, links and parent folders for images and fonts, a desktop profile naming host files, and other displays |
 | `check-taiji-encoding` | In the Taiji runner and guest shell, choose KOI8-R, write and read a file with a Cyrillic name, show a KOI8-R file with `cat`, refuse unsupported text and return to UTF-8 |
 | `check-taiji-selection` | Search across the right margin of an 80-column Taiji shell and inspect PRIMARY, HTML, named colors and plain copy through the Taiji runner |

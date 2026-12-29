@@ -54,7 +54,7 @@ export function markUsed(): void {
 }
 
 function absolute(path: string): string {
-  const base = env("PWD") || "/";
+  const base = env(env("TAIJI_ROOT") ? "TAIJI_DIRECTORY" : "PWD") || "/";
   if (!path || path.charAt(0) === "/") return path;
   return (base === "/" ? "" : base) + "/" + path;
 }

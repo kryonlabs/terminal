@@ -82,6 +82,10 @@ check-dropdown:
 check-move-tabs:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a -s '-screen 0 1280x1024x24' python3 tests/move-tabs.py
 
+.PHONY: check-taiji-windows
+check-taiji-windows: all
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a -s '-screen 0 1280x1024x24' python3 tests/taiji-windows.py build/terminal.zx
+
 .PHONY: check-restore
 check-restore:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/restore.py
