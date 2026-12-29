@@ -18,6 +18,15 @@ def text(value):
     time.sleep(.25)
 
 
+def wait_for_setting(expected):
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        if expected in config.read_text().splitlines():
+            return
+        time.sleep(.05)
+    raise AssertionError((expected, config.read_text()))
+
+
 def run(args, title, standalone):
     with sp.Popen(['build/terminal', *args]) as app:
         try:
@@ -32,10 +41,10 @@ def run(args, title, standalone):
                 keys('Return')
                 text('Custom')
                 keys('Return')
-                assert 'initial_title=Custom' in config.read_text(), config.read_text()
+                wait_for_setting('initial_title=Custom')
                 text('show toolbar')
                 keys('Return')
-                assert 'show_toolbar=true' in config.read_text(), config.read_text()
+                wait_for_setting('show_toolbar=true')
                 keys('Escape')
             else:
                 keys('alt+e', 'End', 'Return')
