@@ -12,3 +12,4 @@
 - Jump to either end of history, control scrolling on keystrokes and use the wheel to switch tabs.
 - Print help, version and ANSI colors from the command line and set the X11 class, icon and window position.
 - Search preferences from Edit or --preferences and choose window and tab controls.
+- Adjust drop-down size, position, tabs and borders, and open new tabs next to the current one.

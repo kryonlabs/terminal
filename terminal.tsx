@@ -252,12 +252,16 @@ function placeDropDown(): void {
   if (!monitor) {
     return;
   }
-  const height =
-    monitor.height > 0
-      ? Math.min(720, Math.max(280, Math.floor((monitor.height * 45) / 100)))
-      : 420;
-  const width = monitor.width > 0 ? monitor.width : launch.width;
-  setWindowBounds(monitor.x, monitor.y, width, height);
+  const width = Math.floor((monitor.width * Number(value("dropdown_width"))) / 100);
+  const height = Math.floor((monitor.height * Number(value("dropdown_height"))) / 100);
+  const left = (monitor.width - width) * Number(value("dropdown_position"));
+  const top = (monitor.height - height) * Number(value("dropdown_position_vertical"));
+  setWindowBounds(
+    monitor.x + Math.floor(left / 100),
+    monitor.y + Math.floor(top / 100),
+    width,
+    height
+  );
 }
 
 function showMouse(): void {
@@ -820,6 +824,7 @@ function applySetting(): void {
     message.value = "Could not write the Terminal configuration.";
     return;
   }
+  if (launch.dropdown && id.slice(0, 9) === "dropdown_") placeDropDown();
   revision.value++;
   closeDialog();
 }
@@ -997,7 +1002,10 @@ function command(id: string): void {
     return;
   }
   if (id === "new") {
-    add(defaultTab(active.value ? terminalDirectory(pool, active.value) : ""));
+    const current = tabIndex(active.value);
+    const cwd = current >= 0 ? terminalDirectory(pool, active.value) : "";
+    if (add(defaultTab(cwd)) && current >= 0 && value("new_tab_adjacent") === "true")
+      reorder(tabs.value.length - 1, current + 1);
     return;
   }
   if (id === "close") {
@@ -1581,9 +1589,9 @@ const contextItems: MenuItem[] = [
 function showTabs(): boolean {
   return (
     available &&
-    !launch.dropdown &&
     (tabs.value.length > 1 ||
-      (revision.value >= 0 && value("always_show_tabs") === "true"))
+      (revision.value >= 0 &&
+        value(launch.dropdown ? "dropdown_always_show_tabs" : "always_show_tabs") === "true"))
   );
 }
 
@@ -1636,7 +1644,7 @@ export default (
     h={launch.preferences ? 580 : launch.dropdown ? Math.min(launch.height, 420) : launch.height}
     bg="#000000"
     decorated={launch.borders}
-    alwaysOnTop={launch.dropdown}
+    alwaysOnTop={launch.dropdown && value("dropdown_keep_above") === "true"}
     maximized={launch.maximize && !launch.dropdown}
     fullscreen={launch.fullscreen && !launch.dropdown}
     onCloseRequest={requestClose}

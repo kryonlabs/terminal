@@ -37,7 +37,7 @@ def color_dialog():
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(HOME=home, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home,
                       ZX_NAMESPACE_ROOT=home, SHELL='/bin/sh')
-    with sp.Popen(['build/terminal', '-T', 'First', '--tab', '-T', 'Second',
+    with sp.Popen(['build/terminal', '--new-tab-adjacent=true', '-T', 'First', '--tab', '-T', 'Second',
                    '--tab', '-T', 'Third']) as app:
         try:
             win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
@@ -60,6 +60,10 @@ with tempfile.TemporaryDirectory() as home:
             color_dialog()
             keys('BackSpace', 'Return')
             assert not red_label()
+            keys('alt+1', 'ctrl+shift+t', 'alt+2')
+            title('Terminal')
+            keys('alt+3')
+            title('Third')
             keys('ctrl+shift+q', 'ctrl+Return')
             assert app.wait(timeout=4) == 0
             print('Tab menu followed reorder, custom title color survived undo and reset')

@@ -67,6 +67,8 @@ Set Ambiguous character width to `narrow` or `wide`, or pass
 
 Terminal starts in your home folder by default. Set **Working directory** to
 choose a different starting folder. New tabs inherit the current folder.
+Turn on **Open new tabs next to current tab** to insert them beside the
+active tab.
 Opening a directory from Explorer or with `--working-directory` always uses
 the requested folder and leaves saved tabs alone.
 
@@ -91,9 +93,11 @@ Shift+right-click opens the terminal context menu with a selection active.
 Ctrl-click or Alt-click opens an OSC 8 link, printed HTTP URL or email
 address. Right-click a link to open it or copy its address.
 
-`--drop-down` opens an undecorated window above other windows, without the
-menubar or tab bar, across the top of the active monitor at 45 percent of its
-height, from 280 to 720 pixels. `--maximize`, `--fullscreen` and
+`--drop-down` opens an undecorated window centered along the top of the
+active monitor at 80 percent of its width and 50 percent of its height.
+Preferences controls both dimensions, horizontal and vertical placement,
+borders, tab visibility and whether the window stays above others. Position
+percentages measure the free space left after sizing the window. `--maximize`, `--fullscreen` and
 `--hide-borders` set the initial window state. With Auto-hide mouse enabled in
 the Terminal menu, typing in the terminal hides the pointer until it moves or a
 button is pressed. Closing the window saves the session as Ctrl+Shift+Q does
@@ -150,7 +154,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-drop check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-dropdown check-drop check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, dbus-run-session, Python Xlib and GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment

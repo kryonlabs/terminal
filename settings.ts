@@ -106,6 +106,15 @@ export const settings: Setting[] = [
   { key: "show_toolbar", label: "Show toolbar in new windows", initial: "false" },
   { key: "show_borders", label: "Show window borders", initial: "true" },
   { key: "tab_close_buttons", label: "Show tab close buttons", initial: "true" },
+  { key: "new_tab_adjacent", label: "Open new tabs next to current tab", initial: "false" },
+  { key: "maximize_default", label: "Maximize new windows", initial: "false" },
+  { key: "dropdown_width", label: "Drop-down width (%)", initial: "80", hint: "10–100" },
+  { key: "dropdown_height", label: "Drop-down height (%)", initial: "50", hint: "10–100" },
+  { key: "dropdown_position", label: "Drop-down horizontal position (%)", initial: "50", hint: "0 (left) to 100 (right)" },
+  { key: "dropdown_position_vertical", label: "Drop-down vertical position (%)", initial: "0", hint: "0 (top) to 100 (bottom)" },
+  { key: "dropdown_keep_above", label: "Keep drop-down above other windows", initial: "true" },
+  { key: "dropdown_always_show_tabs", label: "Always show tabs in drop-down", initial: "true" },
+  { key: "dropdown_show_borders", label: "Show drop-down window borders", initial: "false" },
   { key: "always_show_tabs", label: "Always show tabs", initial: "false" },
   { key: "middle_click_closes_tab", label: "Middle click closes tab", initial: "true" },
   {
@@ -325,11 +334,10 @@ export function validate(entry: Setting, text: string): boolean {
   if (entry.key === "background_image") {
     return true;
   }
-  if (entry.key === "background_opacity") {
-    const opacity = Number(text);
-    return (
-      text !== "" && Math.floor(opacity) === opacity && opacity >= 0 && opacity <= 100
-    );
+  if (entry.key === "background_opacity" || entry.key.slice(0, 9) === "dropdown_") {
+    const percent = Number(text);
+    const min = entry.key === "dropdown_width" || entry.key === "dropdown_height" ? 10 : 0;
+    return text !== "" && Math.floor(percent) === percent && percent >= min && percent <= 100;
   }
   if (entry.key === "dynamic_title_mode") {
     return (
@@ -446,7 +454,7 @@ export function launchOptions(): Launch {
     height: 580,
     dropdown: false,
     borders: value("show_borders") === "true",
-    maximize: false,
+    maximize: value("maximize_default") === "true",
     fullscreen: false
   };
   let requestedGeometry = "";
@@ -503,7 +511,7 @@ export function launchOptions(): Launch {
     }
     if (flag === "--drop-down") {
       launch.dropdown = true;
-      launch.borders = false;
+      launch.borders = value("dropdown_show_borders") === "true";
       launch.menubar = false;
       launch.toolbar = false;
       continue;

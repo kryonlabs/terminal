@@ -64,3 +64,7 @@ check-tabs:
 .PHONY: check-appearance
 check-appearance:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/appearance.py
+
+.PHONY: check-dropdown
+check-dropdown:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a -s '-screen 0 1280x1024x24' python3 tests/dropdown.py
