@@ -40,6 +40,7 @@ import "ziran/mui/controls.css";
 import "ziran/mui/surfaces.css";
 import "ziran/mui/navigation.css";
 import {
+  color,
   defaultTab,
   findSetting,
   lowerAscii,
@@ -72,7 +73,8 @@ interface Tab {
 interface MenuItem {
   id: string;
   label: string;
-  kind?: "separator";
+  kind?: "separator" | "radio";
+  checked?: boolean;
   link?: boolean;
   disabled?: boolean;
 }
@@ -206,6 +208,26 @@ function quit(): void {
   finish({ status: 0, output: "" });
 }
 
+function requestClose(): boolean {
+  if (tabs.value.length > 1 && value("confirm_close") === "true") {
+    // Keep open dialogs and their unsaved edits intact on a window manager request.
+    if (!dialog.value) {
+      menu.value = "";
+      context.value = false;
+      beginDialog("close-window");
+    }
+    return false;
+  }
+  shutdown();
+  return true;
+}
+
+function closeCurrentOnly(): void {
+  const target = dialogTab;
+  closeDialog();
+  closeTab(target);
+}
+
 function placeDropDown(): void {
   const monitor = monitorBounds();
   if (!monitor) {
@@ -248,6 +270,7 @@ function closeTab(id: number): void {
     shell: current.launch.shell,
     command: "",
     title: current.manualTitle,
+    titleColor: current.launch.titleColor,
     hold: false
   });
   terminalClose(pool, id);
@@ -263,6 +286,8 @@ function closeTab(id: number): void {
     quit();
   } else if (active.value === id) {
     activate(remaining[Math.min(index, remaining.length - 1)].id);
+  } else if (remaining.length === 1 && dialog.value === "close-window") {
+    closeDialog();
   }
 }
 
@@ -542,6 +567,8 @@ function preferenceText(entry: Setting): string {
 function beginDialog(id: string): void {
   const setting = findSetting(id);
   input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
+  if (id === "title-color" && active.value)
+    input.value = tabs.value[tabIndex(active.value)].launch.titleColor ?? "";
   if (id === "rename" && active.value)
     input.value = tabs.value[tabIndex(active.value)].manualTitle;
   message.value = "";
@@ -552,7 +579,10 @@ function beginDialog(id: string): void {
     return;
   }
   focus(
-    id === "about" || id === "confirm-paste" || id === "close-others"
+    id === "about" ||
+      id === "confirm-paste" ||
+      id === "close-others" ||
+      id === "close-window"
       ? "terminal-dialog-close"
       : "terminal-dialog-input"
   );
@@ -689,6 +719,10 @@ function applySetting(): void {
     closeDialog();
     return;
   }
+  if (id === "close-window") {
+    quit();
+    return;
+  }
   if (id === "close-others") {
     const keep = dialogTab;
     closeDialog();
@@ -700,8 +734,19 @@ function applySetting(): void {
     }
     return;
   }
+  if (id === "title-color") {
+    const text = trim(input.value);
+    if (text && color(text) < 0) {
+      message.value = "Use a color such as #168257 or leave the field empty.";
+      return;
+    }
+    const index = tabIndex(dialogTab);
+    if (index >= 0) tabs.value[index].launch.titleColor = text;
+    closeDialog();
+    return;
+  }
   if (id === "rename") {
-    const index = tabIndex(active.value);
+    const index = tabIndex(dialogTab);
     if (index >= 0) tabs.value[index].manualTitle = trim(input.value);
     closeDialog();
     return;
@@ -772,6 +817,7 @@ function profileItems(): MenuItem[] {
     { id: "read-only", label: "Toggle Read-Only" },
     { id: "save-contents", label: "Save Contents…" },
     { id: "rename", label: "Set Title…    Ctrl+Shift+S" },
+    { id: "title-color", label: "Set Title Color…" },
     separator
   ];
   for (let index = 0; index < settings.length; index++) {
@@ -792,7 +838,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       { id: "undo", label: "Undo Close Tab    Ctrl+Shift+D" },
       close,
       separator,
-      { id: "quit", label: "Quit    Ctrl+Shift+Q" }
+      { id: "quit", label: "Close Window    Ctrl+Shift+Q" }
     ]
   },
   {
@@ -855,6 +901,24 @@ if (!available) {
   }
 }
 
+function tabItems(actions: MenuItem[]): MenuItem[] {
+  if (!tabs.value.length) return actions;
+  const items = actions.slice();
+  items.push(separator);
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = tabs.value[index];
+    const shortcut = index < 9 ? `    Alt+${index + 1}` : "";
+    const name = title(tab);
+    items.push({
+      id: `go-${tab.id}`,
+      label: (name.length > 24 ? name.slice(0, 23) + "…" : name) + shortcut,
+      kind: "radio",
+      checked: tab.id === active.value
+    });
+  }
+  return items;
+}
+
 function command(id: string): void {
   if (!available && id !== "quit" && id !== "about") {
     return;
@@ -862,6 +926,11 @@ function command(id: string): void {
   menu.value = "";
   context.value = false;
   focus("terminal-pane");
+  if (id.slice(0, 3) === "go-") {
+    const target = Number(id.slice(3));
+    if (tabIndex(target) >= 0) activate(target);
+    return;
+  }
   if (id === "read-only") {
     const index = tabIndex(active.value);
     if (index >= 0) tabs.value[index].readOnly = !readOnly();
@@ -919,7 +988,7 @@ function command(id: string): void {
     return;
   }
   if (id === "quit") {
-    quit();
+    if (requestClose()) finish({ status: 0, output: "" });
     return;
   }
   if (id === "copy") {
@@ -998,7 +1067,23 @@ function openMenu(id: string): boolean {
 }
 
 function key(event: KeyEvent): boolean {
-  if (dialog.value === "confirm-paste" && event.ctrlKey && event.key === "Enter") {
+  if (dialog.value === "close-window" && event.altKey) {
+    if (lowerAscii(event.key) === "a") {
+      closeCurrentOnly();
+      return true;
+    }
+    if (lowerAscii(event.key) === "w") {
+      quit();
+      return true;
+    }
+  }
+  if (
+    (dialog.value === "confirm-paste" ||
+      dialog.value === "close-window" ||
+      dialog.value === "close-others") &&
+    event.ctrlKey &&
+    event.key === "Enter"
+  ) {
     applySetting();
     return true;
   }
@@ -1296,9 +1381,11 @@ function openContext(event: PointerEvent): boolean {
 function settingTitle(entry: Setting | undefined): string {
   if (dialog.value === "preferences") return "Terminal Preferences";
   if (dialog.value === "confirm-paste") return "Paste multiple lines?";
+  if (dialog.value === "close-window") return "Close all tabs?";
   if (dialog.value === "close-others") return "Close other tabs?";
   if (dialog.value === "copy-input") return "Copy Input to All Tabs";
   if (dialog.value === "save-contents") return "Save Contents";
+  if (dialog.value === "title-color") return "Set Title Color";
   if (dialog.value === "rename") return "Set Title";
   return dialog.value === "find"
     ? "Find"
@@ -1369,6 +1456,11 @@ function terminalDialog() {
               {pendingPaste.length > 200 ? "…" : ""}
             </p>
           </div>
+        ) : dialog.value === "close-window" ? (
+          <p>
+            Closing this window will stop processes in all {tabs.value.length} tabs.
+            Press Ctrl+Enter to close the window.
+          </p>
         ) : dialog.value === "close-others" ? (
           <p>Processes in the other tabs will stop. Unsaved work may be lost.</p>
         ) : (
@@ -1382,9 +1474,11 @@ function terminalDialog() {
                     ? "Find text"
                     : dialog.value === "rename"
                       ? "Title (leave empty for automatic)"
-                      : entry
-                        ? entry.label
-                        : "Value"}
+                      : dialog.value === "title-color"
+                        ? "Color (#RRGGBB, empty for default)"
+                        : entry
+                          ? entry.label
+                          : "Value"}
             </label>
             <input
               id="terminal-dialog-input"
@@ -1421,19 +1515,28 @@ function terminalDialog() {
             : "Cancel"}
         </button>
         <button
+          when={dialog.value === "close-window"}
+          className="mui-text"
+          onClick={closeCurrentOnly}
+        >
+          Close Tab
+        </button>
+        <button
           when={dialog.value !== "about" && dialog.value !== "preferences"}
           className="mui-filled"
           onClick={applySetting}
         >
-          {dialog.value === "copy-input"
-            ? "Send"
-            : dialog.value === "confirm-paste"
-              ? "Paste"
-              : dialog.value === "close-others"
-                ? "Close Other Tabs"
-                : dialog.value === "find"
-                  ? "Find"
-                  : "Save"}
+          {dialog.value === "close-window"
+            ? "Close Window"
+            : dialog.value === "copy-input"
+              ? "Send"
+              : dialog.value === "confirm-paste"
+                ? "Paste"
+                : dialog.value === "close-others"
+                  ? "Close Other Tabs"
+                  : dialog.value === "find"
+                    ? "Find"
+                    : "Save"}
         </button>
       </DialogActions>
     </Dialog>
@@ -1514,10 +1617,7 @@ export default (
     alwaysOnTop={launch.dropdown}
     maximized={launch.maximize && !launch.dropdown}
     fullscreen={launch.fullscreen && !launch.dropdown}
-    onCloseRequest={() => {
-      shutdown();
-      return true;
-    }}
+    onCloseRequest={requestClose}
   >
     <main
       className={`${appearance.className()} terminal-app`}
@@ -1534,7 +1634,7 @@ export default (
           <Menu
             id={`terminal-menu-${group.id}`}
             label={() => group.label}
-            items={() => group.items}
+            items={() => (group.id === "tabs" ? tabItems(group.items) : group.items)}
             open={() => menu.value === group.id}
             onOpenChange={(open: boolean) => {
               if (open || menu.value === group.id) {
@@ -1592,6 +1692,7 @@ export default (
           >
             <button
               id={`terminal-tab-${tab.id}`}
+              style={tab.launch.titleColor ? `color:${tab.launch.titleColor}` : ""}
               role="tab"
               aria-selected={tab.id === active.value}
               aria-controls="terminal-pane"

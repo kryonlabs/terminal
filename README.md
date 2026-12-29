@@ -76,6 +76,12 @@ Ctrl+Shift+Q saves the tabs and their working directories in
 `$XDG_STATE_HOME/terminal/session` or `~/.local/state/terminal/session`.
 Closing the last restored tab individually clears that session.
 
+With several tabs open, **Close Window** and Ctrl+Shift+Q ask before closing.
+Escape cancels, Alt+A closes only the active tab, and Alt+W or Ctrl+Enter
+closes the entire window. Turn off **Confirm closing multiple tabs** in
+Preferences to skip the prompt. A single tab closes immediately, even with
+a foreground job running.
+
 Drop local files into the terminal pane to insert shell-quoted paths, each
 followed by a space. Drops respect the current namespace and read-only mode.
 Drag the scrollbar to browse history. Hold Shift while dragging to select
@@ -125,7 +131,10 @@ sets the default for subsequent tabs. `--working-directory` overrides one tab.
 `none`). `-T` fixes a title. Use `--color-text` and `--color-bg` with `#RRGGBB`
 per tab. `--font 'Monospace 12'` and `--zoom` from -7 to 7 apply to the window.
 
-Double-click a tab to edit its title. `-T`, **Set Title**, **Initial title** and
+The Tabs menu lists open tabs in their current order. Double-click a tab to
+edit its title. Use **Terminal → Set Title Color** to assign a `#RRGGBB`
+color or clear it to return to the theme. Undo Close Tab restores the color.
+`-T`, **Set Title**, **Initial title** and
 `--initial-title` expand `%d` to the current folder name, `%D` to its full path,
 `%w` to the title supplied by the shell, and `%#` to the session number.
 Taiji uses the virtual directory from `TAIJI_DIRECTORY`.
@@ -137,9 +146,9 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-drop check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-drop check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
-xclip, Python GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
+xclip, dbus-run-session, Python Xlib and GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
 of both PTYs. It does not launch Rill or replace the installed image.
 

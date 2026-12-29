@@ -30,6 +30,8 @@ with tempfile.TemporaryDirectory() as home:
                 assert os.readlink(session / 'fd/0').startswith('/dev/pts/')
             print('Both PTYs run Taiji with the selected root and /home')
             sp.check_call(['xdotool', 'key', 'ctrl+shift+q'])
+            time.sleep(.25)
+            sp.check_call(['xdotool', 'key', 'ctrl+Return'])
             assert app.wait(timeout=4) == 0
         finally:
             if app.poll() is None:

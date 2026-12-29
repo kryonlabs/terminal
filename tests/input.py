@@ -53,7 +53,9 @@ with tempfile.TemporaryDirectory() as home:
             time.sleep(.3)
             keys('ctrl+a', 'y', 'Return')
             title('y')
-            keys('ctrl+shift+q')
+            keys('ctrl+shift+q', 'Escape')
+            title('y')
+            keys('ctrl+shift+q', 'ctrl+Return')
             assert app.wait(timeout=4) == 0
         finally:
             if app.poll() is None:

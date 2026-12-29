@@ -97,6 +97,7 @@ export const settings: Setting[] = [
     hint: "narrow or wide"
   },
   { key: "auto_hide_mouse", label: "Auto-hide mouse", initial: "false" },
+  { key: "confirm_close", label: "Confirm closing multiple tabs", initial: "true" },
   { key: "warn_paste", label: "Warn before multiline paste", initial: "true" },
   { key: "copy_on_select", label: "Copy on select", initial: "false" },
   { key: "cursor_blink", label: "Blink cursor", initial: "true" },
@@ -125,6 +126,7 @@ export interface LaunchTab {
   cwd: string;
   command: string;
   title: string;
+  titleColor?: string;
   hold: boolean;
   initialTitle?: string;
   titleMode?: string;
@@ -281,7 +283,7 @@ export function save(key: string, text: string): boolean {
   return true;
 }
 
-function color(text: string): number {
+export function color(text: string): number {
   if (text.length !== 7 || text.charAt(0) !== "#") {
     return -1;
   }
