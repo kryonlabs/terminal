@@ -613,6 +613,11 @@ function captureShortcut(event: KeyEvent, entry: Setting): boolean {
   return true;
 }
 
+function showShortcuts(): void {
+  filter.value = "Shortcut for";
+  beginDialog("preferences");
+}
+
 function beginDialog(id: string): void {
   const setting = findSetting(id);
   input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
@@ -623,6 +628,10 @@ function beginDialog(id: string): void {
   message.value = "";
   dialogTab = id === "preferences" || setting ? 0 : active.value;
   dialog.value = id;
+  if (id === "contents") {
+    focus("terminal-help-shortcuts");
+    return;
+  }
   if (id === "preferences") {
     focus("terminal-filter");
     return;
@@ -956,14 +965,22 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       { id: "previous-tab", label: "Previous Tab" }
     ]
   },
-  { id: "help", label: "Help", items: [{ id: "about", label: "About Terminal" }] }
+  {
+    id: "help",
+    label: "Help",
+    items: [
+      { id: "contents", label: "Contents" },
+      separator,
+      { id: "about", label: "About Terminal" }
+    ]
+  }
 ];
 
 if (!available) {
   for (let group = 0; group < groups.length; group++) {
     for (let index = 0; index < groups[group].items.length; index++) {
       const item = groups[group].items[index];
-      item.disabled = item.id !== "quit" && item.id !== "about";
+      item.disabled = item.id !== "quit" && item.id !== "about" && item.id !== "contents";
     }
   }
 }
@@ -972,7 +989,9 @@ function menuItems(id: string, items: MenuItem[]): MenuItem[] {
   const actions: MenuItem[] = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    const label = shortcutLabel(item.id, item.label);
+    const label = item.id === "contents" && value("disable_help_shortcut") !== "true"
+      ? "Contents    F1"
+      : shortcutLabel(item.id, item.label);
     actions.push(label === item.label ? item : { id: item.id, label, disabled: item.disabled });
   }
   return id === "tabs" ? tabItems(actions) : actions;
@@ -997,7 +1016,7 @@ function tabItems(actions: MenuItem[]): MenuItem[] {
 }
 
 function command(id: string): void {
-  if (!available && id !== "quit" && id !== "about") {
+  if (!available && id !== "quit" && id !== "about" && id !== "contents") {
     return;
   }
   menu.value = "";
@@ -1166,6 +1185,11 @@ function key(event: KeyEvent): boolean {
     applySetting();
     return true;
   }
+  if (!dialog.value && !context.value && !menu.value && event.key === "F1" &&
+      !mods(event) && value("disable_help_shortcut") !== "true") {
+    command("contents");
+    return true;
+  }
   if (!available) {
     if (event.ctrlKey && event.shiftKey && lowerAscii(event.key) === "q") {
       quit();
@@ -1207,10 +1231,6 @@ function key(event: KeyEvent): boolean {
   }
   if (name === "f10" && !mods(event) && value("disable_menu_shortcut") !== "true") {
     return openMenu("file");
-  }
-  if (name === "f1" && !mods(event) && value("disable_help_shortcut") !== "true") {
-    command("about");
-    return true;
   }
   if (!active.value) {
     return false;
@@ -1439,6 +1459,7 @@ function openContext(event: PointerEvent): boolean {
 }
 
 function settingTitle(entry: Setting | undefined): string {
+  if (dialog.value === "contents") return "Terminal Help";
   if (dialog.value === "preferences") return "Terminal Preferences";
   if (dialog.value === "confirm-paste") return "Paste multiple lines?";
   if (dialog.value === "close-window") return "Close all tabs?";
@@ -1463,7 +1484,7 @@ function terminalDialog() {
       id="terminal-dialog"
       open={() => dialog.value !== ""}
       label={() => settingTitle(entry)}
-      width={() => (dialog.value === "preferences" ? 540 : 380)}
+      width={() => (dialog.value === "preferences" || dialog.value === "contents" ? 540 : 380)}
       scrollable={true}
       onCancel={closeDialog}
     >
@@ -1505,6 +1526,15 @@ function terminalDialog() {
                 </button>
               ))}
             </div>
+          </div>
+        ) : dialog.value === "contents" ? (
+          <div className="terminal-help">
+            <strong>Tabs and windows</strong>
+            <p>Open tabs and windows from File. Drag tabs to reorder them. Double-click a tab to rename it.</p>
+            <strong>Copy and paste</strong>
+            <p>Shift-drag to select text. Use Edit to copy or paste. Ctrl+Enter confirms a multiline paste.</p>
+            <strong>History and search</strong>
+            <p>Shift+Home and Shift+End jump to either end. Use Edit → Find to search or Terminal → Save Contents to export.</p>
           </div>
         ) : dialog.value === "about" ? (
           <p>Kryon Terminal for Ziran</p>
@@ -1574,6 +1604,7 @@ function terminalDialog() {
         <button id="terminal-dialog-close" className="mui-text" onClick={closeDialog}>
           {dialog.value === "preferences" ||
           dialog.value === "about" ||
+          dialog.value === "contents" ||
           dialog.value === "copy-input"
             ? "Close"
             : "Cancel"}
@@ -1586,7 +1617,15 @@ function terminalDialog() {
           Close Tab
         </button>
         <button
-          when={dialog.value !== "about" && dialog.value !== "preferences"}
+          id="terminal-help-shortcuts"
+          when={dialog.value === "contents"}
+          className="mui-filled"
+          onClick={showShortcuts}
+        >
+          Keyboard Shortcuts
+        </button>
+        <button
+          when={dialog.value !== "about" && dialog.value !== "contents" && dialog.value !== "preferences"}
           className="mui-filled"
           onClick={applySetting}
         >

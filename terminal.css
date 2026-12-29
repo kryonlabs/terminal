@@ -221,3 +221,13 @@
   text-overflow: ellipsis;
   text-align: left;
 }
+
+.terminal-help {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.terminal-help p {
+  margin: 0 0 8px;
+}

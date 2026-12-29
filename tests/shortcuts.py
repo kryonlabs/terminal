@@ -67,13 +67,14 @@ def run(first):
                 assert data.read_bytes() == b'\x14', data.read_bytes()
             else:
                 check_tab(win, 'ctrl+shift+y')
-                edit()
-                keys('BackSpace', 'Return', 'Escape')
+                keys('F1', 'Return', 'Return', 'BackSpace', 'Return', 'Escape')
                 assert config.read_text() == 'shortcut_new=\n', config.read_text()
                 keys('ctrl+shift+y', 'ctrl+i', 'ctrl+j', 'ctrl+m', 'ctrl+alt+y', 'ctrl+shift+t')
                 assert data.read_bytes() == controls + b'\x14', data.read_bytes()
-                edit()
-                keys('Delete', 'Return', 'Escape')
+                keys('alt+h', 'Return')
+                # Ziran ignores a repeated Enter for 700 ms when a dialog opens.
+                time.sleep(.75)
+                keys('Return', 'Return', 'Delete', 'Return', 'Escape')
                 assert config.read_text() == 'shortcut_new=Ctrl+Shift+T\n', config.read_text()
                 check_tab(win, 'ctrl+shift+t')
             keys('ctrl+shift+q')

@@ -110,7 +110,8 @@ the Terminal menu, typing in the terminal hides the pointer until it moves or a
 button is pressed. Closing the window saves the session as Ctrl+Shift+Q does
 and stops every tab's shell before Terminal exits.
 
-In **Edit → Preferences**, search for `Shortcut for` and choose an action.
+Press F1 or use **Help → Contents** to open local instructions. Choose
+**Keyboard Shortcuts** there, or search for `Shortcut for` in **Edit → Preferences**.
 Press the new key combination and Enter. Backspace clears the assignment
 and Delete restores its default. A shortcut already in use must be cleared
 before assigning it to another action. The menus show the current bindings.
