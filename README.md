@@ -117,7 +117,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xdotool,
 xclip and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
@@ -134,3 +134,7 @@ the Taiji host and `/bin/terminal.zx` must be present in the selected root.
 as UTF-8. Enter a new absolute path within `ZX_NAMESPACE_ROOT`. Existing files
 are preserved. Saving clears the current selection and leaves the clipboard
 alone. In an alternate screen application, only that screen is exported.
+
+**Edit → Copy Input to All Tabs** sends one line of text to all running,
+writable tabs in the window. Enter sends the text without a trailing newline.
+The entry stays open for further sends. Escape returns to the active tab.

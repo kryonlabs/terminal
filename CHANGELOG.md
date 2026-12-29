@@ -6,3 +6,4 @@
 - Protect read-only tabs, confirm multiline pastes and ask before closing other tabs.
 - Open separate windows with --window on Linux and Ctrl+Shift+N through the Taiji launcher.
 - Save the active terminal screen and scrollback to a new UTF-8 file.
+- Send a line of text to every writable tab without running the command.

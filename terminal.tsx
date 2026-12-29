@@ -496,8 +496,45 @@ function search(direction: number, text: string): void {
   }
 }
 
+function copyInput(text: string): void {
+  if (!text) return;
+  if (text.indexOf("\n") >= 0 || text.indexOf("\r") >= 0) {
+    message.value = "Enter a single line without a line break.";
+    return;
+  }
+  let count = 0;
+  for (let index = 0; index < tabs.value.length; index++) {
+    const tab = tabs.value[index];
+    if (tab.readOnly || tab.status >= 0) continue;
+    // Xfce feeds literal input, even in bracketed paste mode. One code point
+    // per key also keeps strings such as 'Enter' and 'F1' literal.
+    for (let start = 0; start < text.length;) {
+      const code = text.charCodeAt(start);
+      const end = start + (code >= 0xd800 && code <= 0xdbff ? 2 : 1);
+      if (!terminalKey(pool, tab.id, text.slice(start, end), 0, 0)) {
+        message.value = "Input interrupted. Some tabs may have received partial text.";
+        return;
+      }
+      start = end;
+    }
+    count++;
+  }
+  lastInput = time;
+  message.value =
+    count === 0
+      ? "No writable tabs."
+      : count === 1
+        ? "Sent to one writable tab."
+        : `Sent to ${count} writable tabs.`;
+  focus("terminal-dialog-input");
+}
+
 function applySetting(): void {
   const id = dialog.value;
+  if (id === "copy-input") {
+    copyInput(input.value);
+    return;
+  }
   if (id === "save-contents") {
     message.value = saveContents(pool, dialogTab, input.value);
     if (!message.value) closeDialog();
@@ -623,6 +660,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       copyItem,
       pasteItem,
       selectAll,
+      { id: "copy-input", label: "Copy Input to All Tabs…" },
       separator,
       find,
       { id: "next-match", label: "Find Next    Ctrl+Shift+G" },
@@ -686,7 +724,11 @@ function command(id: string): void {
     return;
   }
   if (id === "window" || id === "folder") {
-    const path = env("TAIJI_ROOT") ? (env("TAIJI_DIRECTORY") || "/home") : active.value ? terminalDirectory(pool, active.value) : "";
+    const path = env("TAIJI_ROOT")
+      ? env("TAIJI_DIRECTORY") || "/home"
+      : active.value
+        ? terminalDirectory(pool, active.value)
+        : "";
     if (!path) {
       notice.value = "Could not locate the current directory.";
       return;
@@ -1095,6 +1137,7 @@ function openContext(event: PointerEvent): boolean {
 function settingTitle(entry: Setting | undefined): string {
   if (dialog.value === "confirm-paste") return "Paste multiple lines?";
   if (dialog.value === "close-others") return "Close other tabs?";
+  if (dialog.value === "copy-input") return "Copy Input to All Tabs";
   if (dialog.value === "save-contents") return "Save Contents";
   if (dialog.value === "rename") return "Set Title";
   return dialog.value === "find"
@@ -1122,9 +1165,7 @@ function terminalDialog() {
           <p>Kryon Terminal for Ziran</p>
         ) : dialog.value === "confirm-paste" ? (
           <div>
-            <p>
-              Line breaks can run commands. Press Ctrl+Enter to paste.
-            </p>
+            <p>Line breaks can run commands. Press Ctrl+Enter to paste.</p>
             <p>
               {pendingPaste.slice(0, 200)}
               {pendingPaste.length > 200 ? "…" : ""}
@@ -1135,13 +1176,17 @@ function terminalDialog() {
         ) : (
           <div className="mui-form-control">
             <label for="terminal-dialog-input">
-              {dialog.value === "save-contents" ? "New file path in the current namespace" : dialog.value === "find"
-                ? "Find text"
-                : dialog.value === "rename"
-                  ? "Title (leave empty for automatic)"
-                  : entry
-                    ? entry.label
-                    : "Value"}
+              {dialog.value === "copy-input"
+                ? "Send to writable tabs without a newline"
+                : dialog.value === "save-contents"
+                  ? "New file path in the current namespace"
+                  : dialog.value === "find"
+                    ? "Find text"
+                    : dialog.value === "rename"
+                      ? "Title (leave empty for automatic)"
+                      : entry
+                        ? entry.label
+                        : "Value"}
             </label>
             <input
               id="terminal-dialog-input"
@@ -1149,6 +1194,7 @@ function terminalDialog() {
               placeholder={entry ? (entry.hint ?? "") : ""}
               onInput={(text: string) => {
                 input.value = text;
+                message.value = "";
               }}
               onKeyDown={(event: KeyEvent) => {
                 if (event.key === "Enter") {
@@ -1158,7 +1204,11 @@ function terminalDialog() {
                 return false;
               }}
             />
-            <p when={message.value !== ""} className="terminal-error" role="status">
+            <p
+              when={message.value !== ""}
+              className={dialog.value === "copy-input" ? "" : "terminal-error"}
+              role="status"
+            >
               {message.value}
             </p>
           </div>
@@ -1166,20 +1216,24 @@ function terminalDialog() {
       </DialogBody>
       <DialogActions>
         <button id="terminal-dialog-close" className="mui-text" onClick={closeDialog}>
-          {dialog.value === "about" ? "Close" : "Cancel"}
+          {dialog.value === "about" || dialog.value === "copy-input"
+            ? "Close"
+            : "Cancel"}
         </button>
         <button
           when={dialog.value !== "about"}
           className="mui-filled"
           onClick={applySetting}
         >
-          {dialog.value === "confirm-paste"
-            ? "Paste"
-            : dialog.value === "close-others"
-              ? "Close Other Tabs"
-              : dialog.value === "find"
-                ? "Find"
-                : "Save"}
+          {dialog.value === "copy-input"
+            ? "Send"
+            : dialog.value === "confirm-paste"
+              ? "Paste"
+              : dialog.value === "close-others"
+                ? "Close Other Tabs"
+                : dialog.value === "find"
+                  ? "Find"
+                  : "Save"}
         </button>
       </DialogActions>
     </Dialog>
