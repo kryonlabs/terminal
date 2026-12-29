@@ -12,3 +12,7 @@ zx:
 check:
 	PATH="$(abspath $(ROOT))/node_modules/.bin:$$PATH" python3 $(ROOT)/tools/check-installed-types.py tsconfig.json
 	cd $(ROOT) && ./ziran check $(CURDIR)/terminal.tsx
+
+.PHONY: compare
+compare:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/xfce.py

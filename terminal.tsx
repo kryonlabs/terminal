@@ -90,7 +90,7 @@ const message = signal("");
 const query = signal("");
 const notice = signal(available ? "" : support.reason);
 const revision = signal(0);
-const zoom = signal(0);
+const zoom = signal(launch.zoom);
 const mouseHidden = signal(false);
 let time = 0;
 let lastInput = 0;
@@ -119,7 +119,7 @@ function activate(id: number): void {
 }
 
 function add(spec: LaunchTab, restoreOffset = 0): number {
-  const config = profile(zoom.value);
+  const config = profile(zoom.value, spec);
   const id = terminalOpen(pool, spec.shell, spec.cwd, spec.command, config.history);
   if (!id) {
     notice.value = "Could not start the terminal session.";
@@ -277,16 +277,16 @@ function endTabDrag(): void {
 }
 
 function title(tab: Tab): string {
-  const base = tab.manualTitle || "Terminal";
-  const mode = value("dynamic_title_mode");
+  const base = tab.manualTitle || tab.launch.initialTitle || "Terminal";
+  const mode = tab.launch.titleMode || value("dynamic_title_mode");
   if (!tab.title || mode === "ignore" || tab.manualTitle) {
     return base;
   }
   if (mode === "prepend") {
-    return `${tab.title} — ${base}`;
+    return `${tab.title} - ${base}`;
   }
   if (mode === "append") {
-    return `${base} — ${tab.title}`;
+    return `${base} - ${tab.title}`;
   }
   return tab.title;
 }
@@ -331,11 +331,12 @@ function frame(now: number): boolean {
     }
     if (!tabs.value.length) {
       for (let index = 0; index < launch.tabs.length; index++) {
-        add(launch.tabs[index]);
+        const id = add(launch.tabs[index]);
+        if (index === launch.activeTab) activeId = id;
       }
     }
     if (tabs.value.length) {
-      activate(activeId || tabs.value[0].id);
+      activate(activeId || active.value);
     }
     return true;
   }
@@ -397,10 +398,9 @@ function paste(usePrimary: boolean): void {
 
 function setZoom(next: number): void {
   zoom.value = next;
-  const config = profile(next);
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
-    terminalProfile(pool, tab.id, config);
+    terminalProfile(pool, tab.id, profile(next, tab.launch));
   }
 }
 
@@ -468,19 +468,16 @@ function applySetting(): void {
     closeDialog();
     return;
   }
-  const next = profile(zoom.value, id, text);
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
-    if (!terminalProfile(pool, tab.id, next)) {
+    if (!terminalProfile(pool, tab.id, profile(zoom.value, tab.launch, id, text))) {
+      setZoom(zoom.value);
       message.value = "Could not load that font.";
       return;
     }
   }
   if (!save(id, text)) {
-    const previous = profile(zoom.value);
-    for (let index = 0; index < tabs.value.length; index++) {
-      terminalProfile(pool, tabs.value[index].id, previous);
-    }
+    setZoom(zoom.value);
     message.value = "Could not write the Terminal configuration.";
     return;
   }

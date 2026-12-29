@@ -66,7 +66,7 @@ export const settings: Setting[] = [
   {
     key: "dynamic_title_mode",
     label: "Dynamic title mode",
-    initial: "replace",
+    initial: "append",
     hint: "replace, prepend, append or ignore"
   },
   {
@@ -110,10 +110,16 @@ export interface LaunchTab {
   command: string;
   title: string;
   hold: boolean;
+  initialTitle?: string;
+  titleMode?: string;
+  foreground?: string;
+  background?: string;
 }
 
 export interface Launch {
   tabs: LaunchTab[];
+  activeTab: number;
+  zoom: number;
   sessionEligible: boolean;
   menubar: boolean;
   toolbar: boolean;
@@ -317,7 +323,7 @@ export function validate(entry: Setting, text: string): boolean {
   return entry.key === "working_directory" || entry.key === "command" || text !== "";
 }
 
-export function profile(zoom: number, changedKey = "", changedValue = "") {
+export function profile(zoom: number, tab: LaunchTab, changedKey = "", changedValue = "") {
   function get(key: string): string {
     return key === changedKey ? changedValue : value(key);
   }
@@ -326,8 +332,8 @@ export function profile(zoom: number, changedKey = "", changedValue = "") {
     font: get("terminal_font"),
     size: Math.max(8, Math.min(72, Number(get("font_size")) + zoom)),
     history: get("unlimited_scrollback") === "true" ? -1 : Number(get("scrollback")),
-    foreground: color(get("terminal_foreground")),
-    background: color(get("terminal_background")),
+    foreground: color(tab.foreground || get("terminal_foreground")),
+    background: color(tab.background || get("terminal_background")),
     cursor: color(get("terminal_cursor")),
     selectionForeground: color(get("terminal_selection_foreground")),
     selectionBackground: color(get("terminal_selection_background")),
@@ -369,6 +375,8 @@ export function launchOptions(): Launch {
   let tab = defaultTab("");
   const launch: Launch = {
     tabs: [tab],
+    activeTab: -1,
+    zoom: 0,
     sessionEligible: tab.command === "",
     menubar: true,
     toolbar: true,
@@ -379,6 +387,8 @@ export function launchOptions(): Launch {
     maximize: false,
     fullscreen: false
   };
+  let defaultDirectory = "";
+  let explicitDirectory = false;
   const args = argv();
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
@@ -390,8 +400,14 @@ export function launchOptions(): Launch {
     }
     if (flag === "--tab" || flag === "--window") {
       launch.sessionEligible = false;
-      tab = defaultTab("");
+      tab = defaultTab(defaultDirectory);
+      explicitDirectory = false;
       launch.tabs.push(tab);
+      continue;
+    }
+    if (flag === "--active-tab") {
+      launch.sessionEligible = false;
+      launch.activeTab = launch.tabs.length - 1;
       continue;
     }
     if (flag === "-x" || flag === "--execute") {
@@ -449,6 +465,11 @@ export function launchOptions(): Launch {
     if (
       entry ||
       flag === "--default-working-directory" ||
+      flag === "--initial-title" ||
+      flag === "--color-text" ||
+      flag === "--color-bg" ||
+      flag === "--zoom" ||
+      flag === "--font" ||
       flag === "--title" ||
       flag === "-T" ||
       flag === "--command" ||
@@ -459,10 +480,42 @@ export function launchOptions(): Launch {
       if (flag === "--shell") {
         launch.sessionEligible = false;
         tab.shell = text;
-      } else if (
-        flag === "--working-directory" ||
-        flag === "--default-working-directory"
-      ) {
+      } else if (flag === "--default-working-directory") {
+        launch.sessionEligible = false;
+        defaultDirectory = text;
+        if (!explicitDirectory) {
+          tab.cwd = text;
+        }
+      } else if (flag === "--initial-title") {
+        launch.sessionEligible = false;
+        tab.initialTitle = text;
+      } else if (flag === "--dynamic-title-mode") {
+        launch.sessionEligible = false;
+        const mode = text === "before" ? "prepend" : text === "after" ? "append" : text === "none" ? "ignore" : text;
+        if (entry && validate(entry, mode)) {
+          tab.titleMode = mode;
+        }
+      } else if (flag === "--color-text" || flag === "--color-bg") {
+        launch.sessionEligible = false;
+        if (color(text) >= 0) {
+          if (flag === "--color-text") tab.foreground = text;
+          else tab.background = text;
+        }
+      } else if (flag === "--font" && text) {
+        const words = text.split(" ");
+        const last = words[words.length - 1];
+        const size = Math.round(Number(last) * 4 / 3);
+        if (words.length > 1 && size >= 8 && size <= 72) {
+          overrides["font_size"] = String(size);
+          overrides["terminal_font"] = text.slice(0, text.length - last.length - 1);
+        } else {
+          overrides["terminal_font"] = text;
+        }
+      } else if (flag === "--zoom") {
+        const level = Number(text);
+        if (level >= -7 && level <= 7 && level === Math.floor(level)) launch.zoom = level;
+      } else if (flag === "--working-directory") {
+        explicitDirectory = true;
         launch.sessionEligible = false;
         tab.cwd = text;
       } else if (flag === "--title" || flag === "-T") {
@@ -485,5 +538,11 @@ export function launchOptions(): Launch {
       }
     }
   }
+  const base = Number(value("font_size"));
+  let size = base;
+  for (let step = 0; step < Math.abs(launch.zoom); step++) {
+    size = launch.zoom > 0 ? size * 1.2 : size / 1.2;
+  }
+  launch.zoom = Math.max(8, Math.min(72, Math.round(size))) - base;
   return launch;
 }
