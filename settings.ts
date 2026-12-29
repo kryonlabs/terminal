@@ -445,9 +445,16 @@ export function profile(
   };
 }
 
+// Another program here would run outside the guest root.
+function guestShell(): string {
+  const shell = env("SHELL") || "";
+  if (!shell) optionError("Taiji requires SHELL to name its guest shell.");
+  return shell;
+}
+
 export function defaultTab(cwd: string): LaunchTab {
   return {
-    shell: env("TAIJI_ROOT") ? env("SHELL") || value("shell") : value("shell"),
+    shell: env("TAIJI_ROOT") ? guestShell() : value("shell"),
     cwd: cwd || (env("TAIJI_ROOT") ? env("TAIJI_DIRECTORY") || "" : value("working_directory")),
     command: env("TAIJI_ROOT") ? "" : value("command"),
     title: "",
@@ -706,6 +713,8 @@ export function launchOptions(): Launch {
       } else if (flag === "--icon" || flag === "-I") {
         launch.icon = text;
       } else if (flag === "--shell") {
+        if (env("TAIJI_ROOT") && text !== guestShell())
+          optionError("--shell must name the guest shell in Taiji.");
         launch.sessionEligible = false;
         tab.shell = text;
       } else if (flag === "--default-working-directory") {

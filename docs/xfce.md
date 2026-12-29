@@ -44,7 +44,7 @@ or personal profile is needed.
 | `check-tabs` | Select by menu after reordering, sample custom title color pixels, reopen a closed tab and reset its color |
 | `check-mouse` | Check F10 and Escape via PTY size, tab context actions, and the bytes sent by right-click menu, clipboard and primary selection settings |
 | `check-restore` | Restore desktop and rooted Taiji tabs from a shared state directory and inspect actual child executables, roots and active tab |
-| `check-taiji` | Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor, copy a same-line regex match in the Taiji runner and request another window |
+| `check-taiji` | Reject every other `--shell` in options, tabs and windows. Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor, copy a same-line regex match in the Taiji runner and request another window |
 | `check-encoding` | Also choose encodings by filter in the dialog, type and paste in each, change the default from Preferences with a tab that has its own choice, reopen that tab and restore the session |
 | `check-taiji-encoding` | In the Taiji runner and guest shell, choose KOI8-R, write and read a file with a Cyrillic name, show a KOI8-R file with `cat`, refuse unsupported text and return to UTF-8 |
 | `check-taiji-selection` | Search across the right margin of an 80-column Taiji shell and inspect PRIMARY, HTML, named colors and plain copy through the Taiji runner |

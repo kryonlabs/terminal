@@ -199,7 +199,8 @@ color or clear it to return to the theme. Undo Close Tab restores the color.
 `-T`, **Set Title**, **Initial title** and
 `--initial-title` expand `%d` to the current folder name, `%D` to its full path,
 `%w` to the title supplied by the shell, and `%#` to the session number.
-Taiji uses the virtual directory from `TAIJI_DIRECTORY`.
+Taiji uses the virtual directory from `TAIJI_DIRECTORY`. With `TAIJI_ROOT` set,
+every tab runs the guest shell in `SHELL`, and `--shell` accepts no other path.
 
 Undo Close Tab restores the tab's position and opens a fresh shell in its
 previous folder without replaying commands. Reopening a background tab keeps
