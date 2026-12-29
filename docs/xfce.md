@@ -21,11 +21,12 @@ or personal profile is needed.
 | `check-keys` | Compare raw PTY bytes for cursor and editing keys, Tab and Shift+Tab, Ctrl+C, Ctrl+D, Alt+B, Ctrl+arrows, F2, F5, F12 and a UTF-8 paste. Repeat in application cursor mode with bracketed paste enabled |
 | `check-history` | Select and copy the visible top row after Shift+Home, Shift+Down, Shift+End and typing a character, then check the byte reaching the PTY |
 | `check-broadcast` | Compare bytes delivered to two PTYs with bracketed paste enabled, including spaces, repeated sends and a literal key name |
-| `check-search` | Copy the selected text after a mixed-case query, Enter, Alt+P and Alt+N. Compare newest, previous and wrapped results in scrollback and check that no search keys reached the PTY |
+| `check-search` | Copy the selected text after a mixed-case query, Enter, Alt+P and Alt+N. Compare newest, previous and wrapped results in scrollback, including a word spanning two display rows, and check that no search keys reached the PTY |
+| `check-selection` | Select styled Unicode text, read PRIMARY, parse the HTML target and its UTF-8 source, and check ordinary Copy separately |
 | `check-drop` | Drag multiple local files from GTK to each terminal and compare shell-quoted input, including Unicode, apostrophes and spaces |
-| `check-options` | Compare the complete ANSI color table on stdout and verify exit status 1 with the offending option on stderr for 11 invalid invocations |
+| `check-options` | Compare the complete ANSI color table on stdout and verify exit status 1 with the offending option on stderr for 11 invalid invocations. Also compare errors for invalid colors and empty commands |
 | `check-close` | Cancel a window manager close, close just the active tab or confirm all tabs in a separate D-Bus session |
-| `check-appearance` | Read grid size from `stty`, signed monitor offsets from X11, and icon dimensions and pixels from `_NET_WM_ICON` |
+| `check-appearance` | Read grid size from `stty`, signed monitor offsets from X11, and icon dimensions and pixels from `_NET_WM_ICON`. Compare actual foreground and background pixels for `red4`, `Light Blue`, `#ABc` and `#ffff00008000` |
 | `check-layout` | Read the default 80-column, 24-row PTY grid with the menubar visible |
 | `check-dropdown` | Measure the default drop-down on a private 1280×1024 screen |
 | `check-shortcuts` | Compare unbound control letters including Ctrl+Shift+Y, Ctrl+I, Ctrl+J, Ctrl+M and Ctrl+Alt+Y in raw mode |
@@ -39,10 +40,15 @@ or personal profile is needed.
 | `check-contents` | Save 500 Unicode rows including off-screen history and preserve an existing destination |
 | `check-preferences` | Run `--preferences` without a child process, save a title and a switch, read the title on relaunch, edit the live title and preserve unrelated configuration |
 | `check-tabs` | Select by menu after reordering, sample custom title color pixels, reopen a closed tab and reset its color |
-| `check-mouse` | Check F10 and Escape via PTY size, tab context actions, and the bytes sent by right-click menu, clipboard and local selection settings |
+| `check-mouse` | Check F10 and Escape via PTY size, tab context actions, and the bytes sent by right-click menu, clipboard and primary selection settings |
 | `check-restore` | Restore desktop and rooted Taiji tabs from a shared state directory and inspect actual child executables, roots and active tab |
 | `check-taiji` | Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor, copy a same-line regex match in the Taiji runner and request another window |
+| `check-taiji-selection` | Search across the right margin of an 80-column Taiji shell and inspect PRIMARY, HTML, named colors and plain copy through the Taiji runner |
+| `check-taiji-hosted` | Repeat the selection checks with the staged Taiji desktop Terminal image |
+| `check-taiji-rill` | Start an isolated Rill session and verify wrapped search, PRIMARY and both copy formats in its default Terminal window |
 
+`check-selection` also replaces PRIMARY from an independent X11 client and checks
+that ordinary Copy leaves it available for pasting into the PTY.
 `check-search` also exercises Kryon’s case and whole-word options, same-row
 navigation, disabled wrap and a regular expression after wide Unicode cells.
 `check-broadcast` also verifies read-only exclusion. `check-history` checks
@@ -60,7 +66,7 @@ the original F1 and F10 sequences reach the PTY.
 ## Runtime and integration boundaries
 
 The app builds a single `terminal.zx`. Ziran's `terminal` package owns
-sessions, VT emulation and drawing. `clipboard` provides text and file drops,
+sessions, VT emulation and drawing. `clipboard` provides plain text, HTML, the X11 primary selection and file drops,
 `namespace` writes exported files, `desktop` launches additional windows and
 opens paths, and `process` supplies arguments and the environment. The UI
 uses `mui`, `ui` and `text`. See the [build instructions](../README.md) for
@@ -95,9 +101,14 @@ verified separate `/bin` and `/usr` tabs alongside a desktop session.
 
 ## Dependencies
 
-The source pin for `ziran/process` includes all four missing Linux provider
-headers. The lockfile also points at `ziran/terminal` in the SDK checkout.
-Neither pin requires a package publication.
+The app and Taiji share the SDK source revisions for Terminal, clipboard,
+color and Material controls. Rebuild the Linux X11 view and clipboard providers
+when updating the runner. The process source pin includes the Linux provider
+headers. These source pins do not require package publication.
+
+Desktop invocations reject blank commands. The Taiji launcher uses the explicit
+`--command=` form with `TAIJI_ROOT` set to clear the configured startup command.
+Find operates on logical lines, with a limit of 1,048,576 UTF-16 units per line.
 
 ## Gaps
 
@@ -105,7 +116,5 @@ Neither pin requires a package publication.
 | --- | --- |
 | Child processes | Moving a live PTY to a separate window remains unsupported. Undo starts a new shell. |
 | Terminal controls | Character encoding selection remains open. |
-| Search and selection | Search operates within a physical row. Rich text copy and desktop-wide primary selection remain open. |
-| Command line | Kryon accepts `--command=` so Taiji can clear the startup command. Color arguments support `#RRGGBB`. Named colors remain unsupported. |
 | Window behavior | Runtime decoration and fullscreen changes, minimized startup, display selection, window role and startup notification need host support. Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
 | Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |

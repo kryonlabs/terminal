@@ -26,6 +26,7 @@ export const shortcuts: Shortcut[] = [
   shortcut("quit", "Close Window", "Ctrl+Shift+Q"),
   shortcut("copy", "Copy", "Ctrl+Shift+C"),
   shortcut("copy", "Copy (alternate)", "Ctrl+Insert", "_alt"),
+  shortcut("copy-html", "Copy as HTML"),
   shortcut("paste", "Paste", "Ctrl+Shift+V"),
   shortcut("paste", "Paste (alternate)", "Ctrl+Shift+Insert", "_alt"),
   shortcut("paste", "Paste (Shift+Insert)", "Shift+Insert", "_insert"),

@@ -15,7 +15,7 @@ def check(program, geometry, icon, custom):
             win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
                                    '--onlyvisible', '--name', '^Geometry$'], text=True).split()[0]
             deadline = time.monotonic() + 3
-            while not size.exists() and time.monotonic() < deadline:
+            while time.monotonic() < deadline and (not size.exists() or not size.stat().st_size):
                 time.sleep(.1)
             dimensions = size.read_text().strip()
             size.unlink()
@@ -45,6 +45,30 @@ def check(program, geometry, icon, custom):
                 app.wait(timeout=3)
 
 
+def colors(program, foreground, background, ink, paper):
+    with sp.Popen([program, '--disable-server', '--hide-menubar', '-T', 'Colors',
+                   '--color-text', foreground, '--color-bg=' + background,
+                   '-x', 'sh', '-c', r"printf '\033[7m                    \033[0m'; sleep 8"]) as app:
+        try:
+            win = sp.check_output(['xdotool', 'search', '--sync', '--onlyvisible', '--name',
+                                   '^Colors$'], text=True, timeout=6).split()[0]
+            time.sleep(.55)
+            d = display.Display()
+            try:
+                w = d.create_resource_object('window', int(win))
+                pixels = w.get_image(0, 0, 260, 140, X.ZPixmap, 0xffffffff).data
+                # Xvfb stores BGRX. The reverse-video spaces expose the exact ink.
+                for rgb, minimum in [(ink, 500), (paper, 15000)]:
+                    count = pixels.count(bytes.fromhex(rgb)[::-1])
+                    assert count > minimum, (program, foreground, background, rgb, count)
+                print(program, foreground, background, 'rendered', ink, paper, flush=True)
+            finally:
+                d.close()
+        finally:
+            app.terminate()
+            app.wait(timeout=3)
+
+
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(HOME=home, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home,
                       ZX_NAMESPACE_ROOT='/', SHELL='/bin/sh')
@@ -55,3 +79,5 @@ with tempfile.TemporaryDirectory() as home:
     for program in ['xfce4-terminal', 'build/terminal']:
         check(program, '80x24+37+53', ['-I', str(image)], True)
         check(program, '80x24-29-36', ['--icon=folder'], False)
+        colors(program, 'red4', 'Light Blue', '8b0000', 'add8e6')
+        colors(program, '#ABc', '#ffff00008000', 'aabbcc', 'ff0080')

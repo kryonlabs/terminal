@@ -2,7 +2,7 @@ import { shortcuts, validStroke } from "./shortcuts";
 import { information, optionError } from "./options";
 import { trim } from "ziran/text/ascii";
 import type { Profile } from "ziran/terminal/terminal";
-import { measure, capabilities, readConfig, writeConfig } from "ziran/terminal/terminal";
+import { parseColor, measure, capabilities, readConfig, writeConfig } from "ziran/terminal/terminal";
 import { argv, env } from "ziran/process/command";
 
 export interface Setting {
@@ -422,8 +422,8 @@ export function profile(
     font: get("terminal_font"),
     size: Math.max(8, Math.min(72, Number(get("font_size")) + zoom)),
     history: get("unlimited_scrollback") === "true" ? -1 : Number(get("scrollback")),
-    foreground: color(tab.foreground || get("terminal_foreground")),
-    background: color(tab.background || get("terminal_background")),
+    foreground: parseColor(tab.foreground || get("terminal_foreground")),
+    background: parseColor(tab.background || get("terminal_background")),
     cursor: color(get("terminal_cursor")),
     selectionForeground: color(get("terminal_selection_foreground")),
     selectionBackground: color(get("terminal_selection_background")),
@@ -697,10 +697,9 @@ export function launchOptions(): Launch {
         tab.titleMode = mode;
       } else if (flag === "--color-text" || flag === "--color-bg") {
         launch.sessionEligible = false;
-        if (color(text) >= 0) {
-          if (flag === "--color-text") tab.foreground = text;
-          else tab.background = text;
-        }
+        if (parseColor(text) < 0) optionError(`Unable to parse color: ${text}`);
+        if (flag === "--color-text") tab.foreground = text;
+        else tab.background = text;
       } else if (flag === "--font" && text) {
         const words = text.split(" ");
         const last = words[words.length - 1];
@@ -725,6 +724,10 @@ export function launchOptions(): Launch {
         tab.title = text;
       } else if (flag === "--command" || flag === "-e") {
         launch.sessionEligible = false;
+        // The Taiji launcher explicitly clears a saved command for guest shells.
+        if (!trim(text) && !(arg === "--command=" && env("TAIJI_ROOT"))) {
+          optionError("Text was empty (or contained only whitespace)");
+        }
         tab.command = text;
         tab.direct = true;
       } else if (flag === "--geometry") {

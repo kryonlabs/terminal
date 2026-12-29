@@ -25,8 +25,8 @@ Appearance
   -T, --title TEXT                  Set the tab title
   --initial-title TEXT              Set the initial title before shell updates
   --dynamic-title-mode MODE         before, after, replace or none
-  --color-text COLOR                Set the foreground (#RRGGBB)
-  --color-bg COLOR                  Set the background (#RRGGBB)
+  --color-text COLOR                Set the foreground (name or hex RGB)
+  --color-bg COLOR                  Set the background (name or hex RGB)
   --font FONT                       Select a font family and optional point size
   --zoom LEVEL                      Set the zoom level from -7 to 7
   --geometry COLSxROWS[+X+Y]        Request the grid size and window position

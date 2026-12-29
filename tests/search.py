@@ -51,6 +51,11 @@ with tempfile.TemporaryDirectory() as home:
         for program in ['xfce4-terminal', 'build/terminal']:
             assert check(program, steps) == expected, (program, steps, expected)
 
+    Path(home, 'rows').write_text('x' * 76 + ' WrappedNeedle\n' + 'line\n' * 50)
+    for program in ['xfce4-terminal', 'build/terminal']:
+        assert check(program, ('Return',), 'wrappedneedle') == 'WrappedNeedle'
+    assert check('build/terminal', ('alt+r', 'Return'), 'Wrap[a-z]+Needle$') == 'WrappedNeedle'
+
     Path(home, 'rows').write_text('needle NeedLE needleX NEEDLE\n界 😀 foo42\n')
     for query, steps, expected in [
             ('needle', ('Return', 'alt+p', 'alt+p'), 'NeedLE'),

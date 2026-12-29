@@ -1,5 +1,7 @@
 # Unreleased
 
+- Copy styled text as HTML and share the X11 primary selection with other windows.
+- Accept named and extended hex colors and reject invalid colors and blank desktop commands.
 - Track each Taiji shell’s guest folder and preserve it when opening or restoring tabs.
 - Zoom the terminal with Ctrl+Shift and the mouse wheel.
 - Parse quoted command arguments directly, run login shells and relaunch held commands.
@@ -24,5 +26,5 @@
 - Edit shortcuts for commands, menus and tab positions, and send unassigned Ctrl+letter keys to the shell.
 - Choose a default grid size, slim tabs and a tab strip on any edge of the window.
 - Open local help from F1 or Help, and switch tabs or open Preferences and Help on the toolbar.
-- Find individual matches with regular expressions, case, whole word and wrap options.
+- Find text and regular expressions across soft wraps and double-click to select wrapped words.
 - Accept joined short options and report missing or unknown options before opening a shell.

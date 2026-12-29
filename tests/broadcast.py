@@ -35,7 +35,7 @@ def run(program):
                     if program == 'xfce4-terminal':
                         keys('alt+e', 'i', 'Return')
                     else:
-                        keys('alt+e', 'Down', 'Down', 'Down', 'Return')
+                        keys('alt+e', 'Down', 'Down', 'Down', 'Down', 'Return')
 
                 open_entry()
                 keys('space', 'x', 'y', 'space', 'Return')

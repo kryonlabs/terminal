@@ -14,8 +14,9 @@ The Linux native build needs GTK3/GIO, PangoCairo, Fontconfig and GdkPixbuf with
 headers and `pkg-config` metadata. The pinned libvterm parser compiles into the
 portable image. Set `BUILD_DIR` to select another build directory.
 
-The lockfile pins the process and terminal modules to source revisions in the
-sibling Ziran checkout. The other dependencies use published bundles.
+The lockfile pins the complete dependency graph to source revisions in the
+sibling Ziran checkout, including the same Terminal, clipboard and color
+modules as the Taiji desktop.
 
 From `kryon/terminal`, restore the dependencies, check the app and build it.
 
@@ -99,6 +100,11 @@ Choose **Slim tabs** for less padding. Drag a tab along the strip to reorder it.
 In the pane, right-click opens a menu. Set **Right-click action** to
 `clipboard` or `selection` to paste, or `copy` to copy and clear a selection.
 Shift+right-click opens the context menu regardless of that setting.
+Selecting text publishes it to the X11 primary selection. Middle-click or
+choose **Paste Primary Selection** to insert the text selected in another
+window. **Copy** updates the clipboard independently. **Copy as HTML** in
+Edit or the context menu preserves colors and emphasis. Pasting into a text
+editor inserts the HTML source. You can assign a shortcut in Preferences.
 Ctrl-click or Alt-click opens an OSC 8 link, printed HTTP URL or email
 address. Enable **Open links with middle click** to use the middle button
 instead. Use the context menu on a link to open it or copy its address.
@@ -146,8 +152,9 @@ In **Find**, enter text and press Enter to select the newest match. Enter or
 Alt+P moves to the previous match, including matches on the same line. Alt+N
 moves forward. Toggle **Match case** (Alt+C), **Whole words** (Alt+W),
 **Regular expression** (Alt+R) or **Wrap around** (Alt+A). By default, Find
-ignores case and wraps through scrollback. Escape leaves the match selected
-for copying.
+ignores case and wraps through scrollback. Text and regular expressions can
+span soft wraps. A hard line break ends the match. Escape leaves the match
+selected for copying.
 
 ## Launching windows and tabs
 
@@ -170,8 +177,9 @@ Use `--window` between windows and `--tab` between tabs. Terminal selects the
 last tab unless you mark a tab with `--active-tab`. `--default-working-directory`
 sets the default for subsequent tabs. `--working-directory` overrides one tab.
 `--initial-title` follows `--dynamic-title-mode` (`before`, `after`, `replace`,
-`none`). `-T` fixes a title. Use `--color-text` and `--color-bg` with `#RRGGBB`
-per tab. `--font 'Monospace 12'` and `--zoom` from -7 to 7 apply to the window.
+`none`). `-T` fixes a title. Per tab, `--color-text` and `--color-bg` accept CSS and X11
+names such as `red4` or `"Light Blue"` and RGB hex values with one to four
+digits per channel, such as `#abc` or `#aabbcc`. `--font 'Monospace 12'` and `--zoom` from -7 to 7 apply to the window.
 
 The Tabs menu lists open tabs in their current order. Double-click a tab to
 edit its title. Use **Terminal → Set Title Color** to assign a `#RRGGBB`
@@ -199,14 +207,20 @@ from `kryon/terminal`.
 make check all
 make compare check-input check-keys check-broadcast check-history check-options \
   check-preferences check-close check-tabs check-appearance check-dropdown \
-  check-mouse check-shortcuts check-layout check-session-controls check-search check-drop \
-  check-contents check-windows check-taiji check-restore
+  check-mouse check-shortcuts check-layout check-session-controls check-search check-selection check-drop \
+  check-contents check-windows check-taiji check-restore check-taiji-selection check-taiji-hosted \
+  check-taiji-rill
 ```
 
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, dbus-run-session, Python Xlib and GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
-Taiji build and its root. It checks the actual shell process and environment
-of both PTYs. It does not launch Rill or replace the installed image.
+Taiji build and its root. The tests inspect the shell and environment of both
+PTYs. `check-taiji-selection` opens the local image through Taiji’s runner.
+`check-taiji-hosted` requires a current staged `root/bin/terminal.zx` and
+exercises the desktop wrapper with the same guest shell. Neither check
+replaces an installed image. `check-taiji-rill` starts an isolated Rill session
+from a temporary installation and opens Edit with a click because Rill reserves
+Alt+E for Explorer.
 
 The Linux namespace provider requires an explicit `ZX_NAMESPACE_ROOT` at
 launch. Use `/` in a full desktop session for the Ziran desktop action provider

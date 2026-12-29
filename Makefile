@@ -96,3 +96,18 @@ check-keys:
 .PHONY: check-session-controls
 check-session-controls:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/session-controls.py
+
+.PHONY: check-selection
+check-selection:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/selection.py
+
+.PHONY: check-taiji-selection check-taiji-hosted
+check-taiji-selection:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/taiji-selection.py build/terminal.zx
+
+check-taiji-hosted:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/taiji-selection.py ../../taijios/taiji/root/bin/terminal.zx
+
+.PHONY: check-taiji-rill
+check-taiji-rill:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u TAIJI_ROOT -u TAIJI_DIRECTORY HARMONY_DESKTOP_RECOVERY=0 NO_AT_BRIDGE=1 XMODIFIERS=@im=none xvfb-run -a dbus-run-session -- python3 tests/taiji-selection.py --session

@@ -4,6 +4,9 @@ import { trim } from "ziran/text/ascii";
 import {
   fileCapabilities,
   readDrop,
+  readPrimary,
+  writePrimary,
+  writeHtml,
   read as readClipboard,
   write as writeClipboard
 } from "ziran/clipboard/clipboard";
@@ -25,6 +28,7 @@ import {
   directory as terminalDirectory,
   poll as terminalPoll,
   selection as terminalSelection,
+  selectionHtml as terminalSelectionHtml,
   paste as terminalPaste,
   search as terminalSearch,
   pointer as terminalPointer,
@@ -136,7 +140,6 @@ const zoom = signal(launch.zoom);
 const mouseHidden = signal(false);
 let time = 0;
 let lastInput = 0;
-let primary = "";
 let backdrop: ReturnType<typeof loadBackdrop> | null = null;
 let pointerHeld = false;
 let linkPressed = false;
@@ -649,14 +652,20 @@ function frame(now: number): boolean {
   return changed;
 }
 
-function copy(): void {
-  if (active.value) {
-    const text = terminalSelection(pool, active.value);
-    if (text) {
-      primary = text;
-      writeClipboard(text);
-    }
+function publishSelection(text: string): void {
+  if (text && !writePrimary(text)) {
+    notice.value = "Could not share the primary selection.";
   }
+}
+
+function copy(html = false): void {
+  const id = active.value;
+  if (!id) return;
+  // Xfce offers the HTML source to text editors as well as rich paste targets.
+  const text = html ? terminalSelectionHtml(pool, id) : terminalSelection(pool, id);
+  if (!text) return;
+  const ok = html ? writeHtml(text, text) : writeClipboard(text);
+  if (!ok) notice.value = "Could not copy the selected text.";
 }
 
 function openLink(link: string): void {
@@ -671,7 +680,8 @@ function openLink(link: string): void {
 
 function paste(usePrimary: boolean): void {
   if (active.value && !readOnly()) {
-    const text = usePrimary ? primary : readClipboard();
+    const text = usePrimary ? readPrimary() : readClipboard();
+    if (usePrimary && text === null) notice.value = "No primary text selection is available.";
     if (text) {
       if (
         value("warn_paste") === "true" &&
@@ -805,6 +815,7 @@ function search(direction: number, text: string): void {
     wrap: wrapSearch.value
   });
   if (result === 1) {
+    publishSelection(terminalSelection(pool, id));
     matchSession = id;
     message.value = "";
   } else {
@@ -1030,6 +1041,7 @@ function applySetting(): void {
 
 const newTab: MenuItem = { id: "new", label: "New Tab" };
 const close: MenuItem = { id: "close", label: "Close Tab" };
+const copyHtmlItem: MenuItem = { id: "copy-html", label: "Copy as HTML" };
 const copyItem: MenuItem = { id: "copy", label: "Copy" };
 const pasteItem: MenuItem = { id: "paste", label: "Paste" };
 const selectAll: MenuItem = { id: "select-all", label: "Select All" };
@@ -1076,6 +1088,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
     label: "Edit",
     items: [
       copyItem,
+      copyHtmlItem,
       pasteItem,
       selectAll,
       { id: "copy-input", label: "Copy Input to All Tabs…" },
@@ -1269,8 +1282,8 @@ function command(id: string): void {
     if (requestClose()) finish({ status: 0, output: "" });
     return;
   }
-  if (id === "copy") {
-    copy();
+  if (id === "copy" || id === "copy-html") {
+    copy(id === "copy-html");
     return;
   }
   if (id === "open-link") {
@@ -1292,7 +1305,7 @@ function command(id: string): void {
   if (id === "select-all") {
     if (active.value) {
       terminalPointer(pool, active.value, 0, 0, 3, 0, 0);
-      primary = terminalSelection(pool, active.value);
+      publishSelection(terminalSelection(pool, active.value));
     }
     return;
   }
@@ -1594,7 +1607,7 @@ function pointerUp(event: PointerEvent): void {
   }
   pointerHeld = false;
   if (selected) {
-    primary = selected;
+    publishSelection(selected);
     if (value("copy_on_select") === "true") writeClipboard(selected);
   }
 }
@@ -1877,6 +1890,7 @@ const contextItems: MenuItem[] = [
   { id: "open-link", label: "Open Link", link: true },
   { id: "copy-link", label: "Copy Link Address", link: true },
   copyItem,
+  copyHtmlItem,
   pasteItem,
   { id: "read-only", label: "Toggle Read-Only" },
   { id: "primary", label: "Paste Primary Selection" },

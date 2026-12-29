@@ -23,6 +23,13 @@ with tempfile.TemporaryDirectory() as home:
             assert run.returncode == 1 and not run.stdout, (program, flag, run)
             assert flag.split('=')[0].encode() in run.stderr, (program, flag, run.stderr)
     print('Matched Xfce exit status and stderr for missing, invalid and unknown options')
+    for args, diagnostic in [(['--color-bg=nocolor'], b'nocolor'),
+                             (['--color-text', '#ggg'], b'#ggg'),
+                             (['--command='], b'empty'), (['-e', '   '], b'empty')]:
+        for program in ['xfce4-terminal', terminal]:
+            run = sp.run([program, '--disable-server', *args], capture_output=True, timeout=4)
+            assert run.returncode == 1 and not run.stdout and diagnostic in run.stderr, run
+    print('Matched Xfce rejection of invalid colors and blank desktop commands')
     with sp.Popen([terminal, '--class=KryonCheck', '-T', 'Class', '-H', '-x',
                    'printf', '--help']) as app:
         try:
