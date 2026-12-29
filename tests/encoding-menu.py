@@ -37,7 +37,7 @@ def wait_for(read, expected):
 
 def choose(name):
     # The filter is focused, and Enter takes the first match.
-    keys('alt+t', *['Down'] * 4, 'Return')
+    keys('alt+t', 'e')
     text(name)
     keys('Return')
 

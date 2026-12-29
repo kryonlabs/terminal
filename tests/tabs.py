@@ -31,7 +31,7 @@ def red_label():
 
 
 def color_dialog():
-    keys('alt+t', 'Down', 'Down', 'Down', 'Return', 'ctrl+a')
+    keys('alt+t', 'l', 'ctrl+a')
 
 
 with tempfile.TemporaryDirectory() as home:

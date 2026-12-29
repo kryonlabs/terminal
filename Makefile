@@ -137,3 +137,11 @@ check-encoding:
 
 check-taiji-encoding:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/encoding-menu.py build/terminal.zx
+
+.PHONY: check-looks
+check-looks:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 python3 tests/looks.py
+
+.PHONY: check-behavior
+check-behavior:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 python3 tests/behavior.py

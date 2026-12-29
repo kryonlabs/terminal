@@ -101,7 +101,7 @@ def navigation():
             assert title(win) == 'First'
             keys('ctrl+shift+Page_Down', 'F2')
             assert title(win) == 'Second'
-            keys('F3', 'x', 'Escape', 'F4', 'Return')
+            keys('F3', 'x', 'Escape', 'F4', 'Return', 'Return')
             assert title(win) == 'Terminal', (title(win), data.read_bytes())
             assert data.read_bytes() == b'\x1bOP\x1b[21~', data.read_bytes()
             keys('ctrl+shift+q', 'ctrl+Return')

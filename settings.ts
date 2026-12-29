@@ -5,6 +5,7 @@ import { trim } from "ziran/text/ascii";
 import type { Profile } from "ziran/terminal/terminal";
 import { parseColor, measure, capabilities, readConfig, writeConfig } from "ziran/terminal/terminal";
 import { argv, env } from "ziran/process/command";
+import { systemMonospaceFont } from "ziran/theme/system";
 
 export interface Setting {
   key: string;
@@ -12,55 +13,76 @@ export interface Setting {
   initial: string;
   hint?: string;
   action?: string;
+  // The only texts that a setting takes.
+  choices?: string[];
+  // The limits of a number, which is whole unless it is a scale.
+  min?: number;
+  max?: number;
 }
+
+function flag(key: string, label: string, on = false): Setting {
+  return { key, label, initial: on ? "true" : "false" };
+}
+
+function choice(key: string, label: string, initial: string, choices: string[]): Setting {
+  const last = choices.length - 1;
+  const hint = `Enter ${choices.slice(0, last).join(", ")} or ${choices[last]}`;
+  return { key, label, initial, choices, hint };
+}
+
+function range(
+  key: string, label: string, initial: string, min: number, max: number, hint = ""
+): Setting {
+  return { key, label, initial, min, max, hint: hint || `Enter a number from ${min} to ${max}` };
+}
+
+const eraseKeys = ["auto", "control-h", "ascii-delete", "escape-sequence"];
 
 export const settings: Setting[] = [
   { key: "shell", label: "Shell", initial: env("SHELL") || "/bin/sh" },
   { key: "working_directory", label: "Working directory", initial: "" },
-  {
-    key: "restore_session",
-    label: "Restore previous tabs on startup",
-    initial: "false"
-  },
+  flag("restore_session", "Restore previous tabs on startup"),
   { key: "encoding", label: "Default character encoding", initial: localeEncoding() },
-  { key: "login_shell", label: "Run shell as a login shell", initial: "false" },
-  { key: "confirm_job", label: "Confirm closing a running job", initial: "true" },
-  { key: "visual_bell", label: "Show visual bell", initial: "false" },
-  { key: "notify_activity", label: "Mark activity in other tabs", initial: "false" },
-  { key: "scroll_on_output", label: "Scroll on output", initial: "false" },
-  { key: "scrollbar", label: "Scrollbar position", initial: "right", hint: "left, right or hidden" },
-  { key: "palette", label: "ANSI palette", initial: "", hint: "16 comma-separated #RRGGBB colors or empty for defaults" },
+  flag("login_shell", "Run shell as a login shell"),
   { key: "command", label: "Startup command", initial: "" },
+  flag("confirm_job", "Confirm closing a running job", true),
+  flag("show_relaunch", "Offer to relaunch a finished command", true),
+  flag("audible_bell", "Audible bell"),
+  flag("visual_bell", "Show visual bell"),
+  flag("urgent_bell", "Ask for attention on a bell"),
+  {
+    key: "tab_activity_color",
+    label: "Tab activity color",
+    initial: "#aa0000"
+  },
+  range("tab_activity_timeout", "Tab activity time (s)", "2", 0, 30, "0 (off) to 30"),
+  flag("scroll_on_output", "Scroll on output"),
+  flag("scroll_on_keystroke", "Scroll on keystroke", true),
+  choice("scrollbar", "Scrollbar position", "right", ["left", "right", "hidden"]),
+  range("scrollback", "Scrollback", "5000", 0, 100000, "Number of lines to retain, up to 100000"),
+  flag("unlimited_scrollback", "Unlimited scrollback"),
+  flag("rewrap", "Rewrap lines when the width changes", true),
   {
     key: "terminal_font",
     label: "Terminal font",
     initial: "monospace",
     hint: "Font family or absolute font file path"
   },
-  { key: "font_size", label: "Font size", initial: "16", hint: "8–72 pixels" },
-  {
-    key: "scrollback",
-    label: "Scrollback",
-    initial: "5000",
-    hint: "Number of lines to retain, up to 100000"
-  },
-  { key: "scroll_on_keystroke", label: "Scroll on keystroke", initial: "true" },
-  { key: "unlimited_scrollback", label: "Unlimited scrollback", initial: "false" },
+  range("font_size", "Font size", "16", 8, 72, "8–72 pixels"),
+  flag("use_system_font", "Use the desktop's monospace font"),
+  range("cell_width_scale", "Character width", "1", 1, 2, "1 to 2 times the width of the font"),
+  range("cell_height_scale", "Line height", "1", 1, 2, "1 to 2 times the height of the font"),
+  flag("allow_bold", "Allow bold text", true),
+  { key: "color_preset", label: "Load a color preset", initial: "" },
   { key: "terminal_foreground", label: "Foreground color", initial: "#ffffff" },
   { key: "terminal_background", label: "Background color", initial: "#000000" },
-  {
-    key: "background_image",
-    label: "Background image",
-    initial: "",
-    hint: "Enter an image path or leave blank to clear it"
-  },
-  {
-    key: "background_opacity",
-    label: "Background opacity",
-    initial: "100",
-    hint: "Enter a percentage from 0 to 100"
-  },
+  flag("use_theme_colors", "Use the desktop theme's text and background colors"),
+  flag("vary_background", "Vary the background color of each tab"),
+  { key: "palette", label: "ANSI palette", initial: "", hint: "16 comma-separated #RRGGBB colors or empty for defaults" },
+  { key: "bold_color", label: "Bold text color", initial: "", hint: "#RRGGBB or empty for the text's own color" },
+  flag("bold_is_bright", "Show bold text in bright colors", true),
   { key: "terminal_cursor", label: "Cursor color", initial: "#ffffff" },
+  { key: "cursor_foreground", label: "Text color under the cursor", initial: "", hint: "#RRGGBB or empty for the background color" },
   {
     key: "terminal_selection_foreground",
     label: "Selection foreground",
@@ -72,90 +94,71 @@ export const settings: Setting[] = [
     initial: "#a7ccf5"
   },
   {
-    key: "cursor_style",
-    label: "Cursor style",
-    initial: "block",
-    hint: "block, underline or bar"
+    key: "background_image",
+    label: "Background image",
+    initial: "",
+    hint: "Enter an image path or leave blank to clear it"
   },
+  choice("background_image_style", "Background image style", "filled",
+         ["filled", "tiled", "centered", "scaled", "stretched"]),
+  range("background_opacity", "Background opacity", "100", 0, 100,
+        "0–100 percent. Below 100 the image shows through, or else the desktop"),
+  choice("cursor_style", "Cursor style", "block", ["block", "underline", "bar"]),
+  flag("cursor_blink", "Blink cursor", true),
+  choice("text_blink", "Blinking text", "always", ["always", "never", "focused", "unfocused"]),
   {
     key: "initial_title",
     label: "Initial title",
     initial: "Terminal",
     hint: "%d, %D, %w or %#"
   },
-  {
-    key: "dynamic_title_mode",
-    label: "Dynamic title mode",
-    initial: "append",
-    hint: "replace, prepend, append or ignore"
-  },
-  {
-    key: "backspace_binding",
-    label: "Backspace key",
-    initial: "auto",
-    hint: "auto, control-h, ascii-delete or escape-sequence"
-  },
-  {
-    key: "delete_binding",
-    label: "Delete key",
-    initial: "auto",
-    hint: "auto, control-h, ascii-delete or escape-sequence"
-  },
-  { key: "allow_bold", label: "Allow bold text", initial: "true" },
-  {
-    key: "ambiguous_width_wide",
-    label: "Ambiguous character width",
-    initial: "narrow",
-    hint: "narrow or wide"
-  },
-  { key: "auto_hide_mouse", label: "Auto-hide mouse", initial: "false" },
-  { key: "confirm_close", label: "Confirm closing multiple tabs", initial: "true" },
-  { key: "warn_paste", label: "Warn before multiline paste", initial: "true" },
-  {
-    key: "right_click_action",
-    label: "Right-click action",
-    initial: "menu",
-    hint: "menu, clipboard, selection or copy"
-  },
-  { key: "middle_click_opens_uri", label: "Open links with middle click", initial: "false" },
-  { key: "copy_on_select", label: "Copy on select", initial: "false" },
-  { key: "cursor_blink", label: "Blink cursor", initial: "true" },
-  { key: "cycle_tabs", label: "Cycle tabs", initial: "true" },
-  { key: "show_menubar", label: "Show menubar in new windows", initial: "true" },
-  { key: "show_toolbar", label: "Show toolbar in new windows", initial: "false" },
-  { key: "show_borders", label: "Show window borders", initial: "true" },
+  choice("dynamic_title_mode", "Dynamic title mode", "append",
+         ["replace", "prepend", "append", "ignore"]),
+  choice("backspace_binding", "Backspace key", "auto", eraseKeys),
+  choice("delete_binding", "Delete key", "auto", eraseKeys),
+  choice("ambiguous_width_wide", "Ambiguous character width", "narrow", ["narrow", "wide"]),
+  { key: "word_characters", label: "Marks that belong to words", initial: "-,./?%&#:_=+@~", hint: "For a double-click, in addition to letters and digits" },
+  flag("auto_hide_mouse", "Auto-hide mouse"),
+  flag("wheel_zoom", "Zoom with Ctrl+Shift+mouse wheel", true),
+  flag("confirm_close", "Confirm closing multiple tabs", true),
+  flag("warn_paste", "Warn before multiline paste", true),
+  choice("right_click_action", "Right-click action", "menu",
+         ["menu", "clipboard", "selection", "copy"]),
+  flag("detect_urls", "Find links in plain text", true),
+  flag("hyperlinks", "Allow links that programs mark", true),
+  flag("middle_click_opens_uri", "Open links with middle click"),
+  flag("copy_on_select", "Copy on select"),
+  range("find_opacity", "Find dialog opacity (%)", "100", 10, 100),
+  flag("cycle_tabs", "Cycle tabs", true),
+  flag("show_menubar", "Show menubar in new windows", true),
+  flag("show_toolbar", "Show toolbar in new windows"),
+  flag("show_borders", "Show window borders", true),
   { key: "default_geometry", label: "Default window size", initial: "80x24", hint: "Columns x rows, for example 80x24" },
-  { key: "tab_position", label: "Tab position", initial: "top", hint: "top, bottom, left or right" },
-  { key: "slim_tabs", label: "Slim tabs", initial: "false" },
-  { key: "tab_close_buttons", label: "Show tab close buttons", initial: "true" },
-  { key: "new_tab_adjacent", label: "Open new tabs next to current tab", initial: "false" },
-  { key: "maximize_default", label: "Maximize new windows", initial: "false" },
-  { key: "dropdown_width", label: "Drop-down width (%)", initial: "80", hint: "10–100" },
-  { key: "dropdown_height", label: "Drop-down height (%)", initial: "50", hint: "10–100" },
-  { key: "dropdown_position", label: "Drop-down horizontal position (%)", initial: "50", hint: "0 (left) to 100 (right)" },
-  { key: "dropdown_position_vertical", label: "Drop-down vertical position (%)", initial: "0", hint: "0 (top) to 100 (bottom)" },
-  { key: "dropdown_opacity", label: "Drop-down opacity (%)", initial: "100", hint: "0–100, with a compositing window manager" },
-  { key: "dropdown_animation_time", label: "Drop-down animation time (ms)", initial: "0", hint: "0 (none) to 500" },
-  { key: "dropdown_keep_open", label: "Keep drop-down open without focus", initial: "false" },
-  { key: "dropdown_toggle_focus", label: "Focus an open drop-down instead of hiding it", initial: "false" },
-  { key: "dropdown_move_to_active", label: "Open drop-down on the monitor in use", initial: "true" },
-  { key: "dropdown_parameters_once", label: "Never add tabs to an open drop-down", initial: "false" },
-  { key: "dropdown_keep_above", label: "Keep drop-down above other windows", initial: "true" },
-  { key: "dropdown_always_show_tabs", label: "Always show tabs in drop-down", initial: "true" },
-  { key: "dropdown_show_borders", label: "Show drop-down window borders", initial: "false" },
-  { key: "always_show_tabs", label: "Always show tabs", initial: "false" },
-  { key: "middle_click_closes_tab", label: "Middle click closes tab", initial: "true" },
-  {
-    key: "disable_menu_mnemonics",
-    label: "Disable menu access keys",
-    initial: "false"
-  },
-  {
-    key: "disable_menu_shortcut",
-    label: "Disable F10 menu shortcut",
-    initial: "false"
-  },
-  { key: "disable_help_shortcut", label: "Disable F1 help shortcut", initial: "false" }
+  flag("inherit_geometry", "Open new windows in the size of the current one"),
+  flag("maximize_default", "Maximize new windows"),
+  choice("tab_position", "Tab position", "top", ["top", "bottom", "left", "right"]),
+  flag("always_show_tabs", "Always show tabs"),
+  flag("slim_tabs", "Slim tabs"),
+  flag("tab_close_buttons", "Show tab close buttons", true),
+  flag("middle_click_closes_tab", "Middle click closes tab", true),
+  flag("new_tab_adjacent", "Open new tabs next to current tab"),
+  range("dropdown_width", "Drop-down width (%)", "80", 10, 100),
+  range("dropdown_height", "Drop-down height (%)", "50", 10, 100),
+  range("dropdown_position", "Drop-down horizontal position (%)", "50", 0, 100, "0 (left) to 100 (right)"),
+  range("dropdown_position_vertical", "Drop-down vertical position (%)", "0", 0, 100, "0 (top) to 100 (bottom)"),
+  range("dropdown_opacity", "Drop-down opacity (%)", "100", 0, 100, "0–100, with a compositing window manager"),
+  range("dropdown_animation_time", "Drop-down animation time (ms)", "0", 0, 500, "0 (none) to 500"),
+  flag("dropdown_keep_open", "Keep drop-down open without focus"),
+  flag("dropdown_toggle_focus", "Focus an open drop-down instead of hiding it"),
+  flag("dropdown_move_to_active", "Open drop-down on the monitor in use", true),
+  flag("dropdown_parameters_once", "Never add tabs to an open drop-down"),
+  flag("dropdown_keep_above", "Keep drop-down above other windows", true),
+  flag("dropdown_always_show_tabs", "Always show tabs in drop-down", true),
+  flag("dropdown_show_borders", "Show drop-down window borders"),
+  flag("dropdown_status_icon", "Show a status icon for the drop-down", true),
+  flag("disable_menu_mnemonics", "Disable menu access keys"),
+  flag("disable_menu_shortcut", "Disable F10 menu shortcut"),
+  flag("disable_help_shortcut", "Disable F1 help shortcut")
 ];
 
 for (let i = 0; i < shortcuts.length; i++) settings.push(shortcuts[i]);
@@ -174,6 +177,10 @@ export interface LaunchTab {
   background?: string;
   // Empty follows the default character encoding.
   encoding?: string;
+  // The random background of this tab.
+  varied?: string;
+  // Follows the preference unless the menu changed it for this tab.
+  scrollOnOutput?: boolean;
 }
 
 export interface Launch {
@@ -364,33 +371,41 @@ export function color(text: string): number {
   return result;
 }
 
+/** The color halfway between two. */
+export function mixColors(first: string, second: string): string {
+  const a = color(first);
+  const b = color(second);
+  let result = "#";
+  for (let shift = 16; shift >= 0; shift -= 8) {
+    const level = Math.floor((((a >> shift) & 255) + ((b >> shift) & 255)) / 2);
+    result += (level < 16 ? "0" : "") + level.toString(16);
+  }
+  return result;
+}
+
 export function validate(entry: Setting, text: string): boolean {
   if (entry.action) return validStroke(text);
-  if (entry.initial.charAt(0) === "#") {
-    return color(text) >= 0;
+  if (entry.choices) return entry.choices.indexOf(text) >= 0;
+  if (entry.max !== undefined) {
+    const number = Number(text);
+    const whole = Math.floor(number) === number;
+    return text !== "" && number >= (entry.min ?? 0) && number <= entry.max &&
+      (whole || entry.key === "font_size" || entry.key.slice(-6) === "_scale");
   }
-  if (entry.key === "font_size" || entry.key === "scrollback") {
-    const n = Number(text);
-    return (
-      text !== "" &&
-      Math.floor(n) === n &&
-      (entry.key === "font_size" ? n >= 8 && n <= 72 : n >= 0 && n <= 100000)
-    );
-  }
+  if (entry.initial.charAt(0) === "#") return color(text) >= 0;
   if (entry.initial === "true" || entry.initial === "false") {
     return text === "true" || text === "false";
   }
   if (entry.key === "encoding") return knownEncoding(text) !== "";
-  if (entry.key === "scrollbar") return text === "left" || text === "right" || text === "hidden";
+  if (entry.key === "bold_color" || entry.key === "cursor_foreground") {
+    return !text || color(text) >= 0;
+  }
   if (entry.key === "palette") {
     if (!text) return true;
     const colors = text.split(",");
     if (colors.length !== 16) return false;
     for (let i = 0; i < colors.length; i++) if (color(trim(colors[i])) < 0) return false;
     return true;
-  }
-  if (entry.key === "tab_position") {
-    return text === "top" || text === "bottom" || text === "left" || text === "right";
   }
   if (entry.key === "default_geometry") {
     const parts = text.split("x");
@@ -401,38 +416,73 @@ export function validate(entry: Setting, text: string): boolean {
     }
     return true;
   }
-  if (entry.key === "right_click_action") {
-    return text === "menu" || text === "clipboard" || text === "selection" || text === "copy";
+  // The rest is free text, which some settings need.
+  return text !== "" || !entry.initial;
+}
+
+// The window's text and background colors in the desktop theme.
+let themeText = "";
+let themeBackground = "";
+
+/** True when the terminals need the new colors. */
+export function setThemeColors(text: string, background: string): boolean {
+  const changed = text !== themeText || background !== themeBackground;
+  themeText = text;
+  themeBackground = background;
+  return changed && value("use_theme_colors") === "true";
+}
+
+type Values = (key: string) => string;
+
+let systemFont: { family: string; size: number } | undefined;
+let systemFontRead = false;
+
+function fontChoice(get: Values, zoom: number): { font: string; size: number } {
+  let font = get("terminal_font");
+  let size = Number(get("font_size"));
+  if (get("use_system_font") === "true") {
+    if (!systemFontRead) systemFont = systemMonospaceFont();
+    systemFontRead = true;
+    if (systemFont) {
+      font = systemFont.family;
+      if (systemFont.size) size = systemFont.size;
+    }
   }
-  if (entry.key === "cursor_style") {
-    return text === "block" || text === "underline" || text === "bar";
+  return { font, size: Math.max(8, Math.min(72, size + zoom)) };
+}
+
+/** The zoom, in pixels of the font size, after one step of a fifth. */
+export function nextZoom(zoom: number, larger: boolean): number {
+  const size = fontChoice(value, zoom).size;
+  const next = Math.round((larger ? size * 1.2 : size / 1.2) * 100) / 100;
+  return Math.max(8, Math.min(72, next)) - fontChoice(value, 0).size;
+}
+
+/** The size of one character cell at a zoom level. */
+export function cellSize(zoom: number): { width: number; height: number } | null {
+  const { font, size } = fontChoice(value, zoom);
+  return measure(font, size, Number(value("cell_width_scale")), Number(value("cell_height_scale")));
+}
+
+// Another hue at the same brightness, with a similar saturation.
+function variedColor(from: number): string {
+  const red = (from >> 16) / 255;
+  const green = ((from >> 8) & 255) / 255;
+  const blue = (from & 255) / 255;
+  const high = Math.max(red, green, blue);
+  const saturation = high ? (high - Math.min(red, green, blue)) / high : 0;
+  const low = Math.max(0, Math.min(0.6, saturation - 0.2));
+  const picked = low + Math.random() * 0.4;
+  const hue = Math.random() * 6;
+  let result = "#";
+  for (let channel = 0; channel < 3; channel++) {
+    // Distance from the channel's own hue: full within 1, none beyond 2.
+    const around = Math.abs(((hue - channel * 2 + 9) % 6) - 3);
+    const share = Math.max(0, Math.min(1, 2 - around));
+    const level = Math.round(high * (1 - picked * (1 - share)) * 255);
+    result += (level < 16 ? "0" : "") + level.toString(16);
   }
-  if (entry.key === "ambiguous_width_wide") {
-    return text === "narrow" || text === "wide";
-  }
-  if (entry.key === "background_image") {
-    return true;
-  }
-  if (entry.key === "background_opacity" || entry.key.slice(0, 9) === "dropdown_") {
-    const percent = Number(text);
-    const min = entry.key === "dropdown_width" || entry.key === "dropdown_height" ? 10 : 0;
-    const max = entry.key === "dropdown_animation_time" ? 500 : 100;
-    return text !== "" && Math.floor(percent) === percent && percent >= min && percent <= max;
-  }
-  if (entry.key === "dynamic_title_mode") {
-    return (
-      text === "replace" || text === "prepend" || text === "append" || text === "ignore"
-    );
-  }
-  if (entry.key === "backspace_binding" || entry.key === "delete_binding") {
-    return (
-      text === "auto" ||
-      text === "control-h" ||
-      text === "ascii-delete" ||
-      text === "escape-sequence"
-    );
-  }
-  return entry.key === "working_directory" || entry.key === "command" || text !== "";
+  return result;
 }
 
 export function profile(
@@ -446,25 +496,45 @@ export function profile(
   }
   const shape = get("cursor_style");
   const bar = get("scrollbar");
+  const { font, size } = fontChoice(get, zoom);
+  const themed = get("use_theme_colors") === "true" && themeText !== "";
+  let background = tab.background || (themed ? themeBackground : get("terminal_background"));
+  if (get("vary_background") !== "true") {
+    tab.varied = undefined;
+  } else if (!tab.background) {
+    tab.varied = tab.varied || variedColor(parseColor(background));
+    background = tab.varied;
+  }
+  const bold = get("bold_color");
+  const underCursor = get("cursor_foreground");
   const palette: number[] = [];
   if (get("palette")) {
     const colors = get("palette").split(",");
     for (let i = 0; i < colors.length; i++) palette.push(color(trim(colors[i])));
   }
   return {
-    font: get("terminal_font"),
-    size: Math.max(8, Math.min(72, Number(get("font_size")) + zoom)),
+    font,
+    size,
     history: get("unlimited_scrollback") === "true" ? -1 : Number(get("scrollback")),
-    foreground: parseColor(tab.foreground || get("terminal_foreground")),
-    background: parseColor(tab.background || get("terminal_background")),
+    foreground: parseColor(tab.foreground || (themed ? themeText : get("terminal_foreground"))),
+    background: parseColor(background),
     cursor: color(get("terminal_cursor")),
     selectionForeground: color(get("terminal_selection_foreground")),
     selectionBackground: color(get("terminal_selection_background")),
     cursorShape: shape === "underline" ? 2 : shape === "bar" ? 3 : 1,
     palette,
     scrollbar: bar === "left" ? "left" : bar === "hidden" ? "hidden" : "right",
-    scrollOnOutput: get("scroll_on_output") === "true",
+    scrollOnOutput: tab.scrollOnOutput ?? get("scroll_on_output") === "true",
     allowBold: get("allow_bold") === "true",
+    boldIsBright: get("bold_is_bright") === "true",
+    boldColor: bold ? color(bold) : undefined,
+    cursorForeground: underCursor ? color(underCursor) : undefined,
+    cellWidthScale: Number(get("cell_width_scale")),
+    cellHeightScale: Number(get("cell_height_scale")),
+    wordCharacters: get("word_characters"),
+    rewrap: get("rewrap") === "true",
+    hyperlinks: get("hyperlinks") === "true",
+    detectUrls: get("detect_urls") === "true",
     ambiguousWidthWide: get("ambiguous_width_wide") === "wide"
   };
 }
@@ -508,7 +578,7 @@ export function verticalTabs(): boolean {
   return edge === "left" || edge === "right";
 }
 
-function geometry(launch: Launch, spec: string, fontSize: number): void {
+function geometry(launch: Launch, spec: string, zoom: number): void {
   const text = spec.charAt(0) === "=" ? spec.slice(1) : spec;
   let x = -1;
   let y = -1;
@@ -532,7 +602,7 @@ function geometry(launch: Launch, spec: string, fontSize: number): void {
     const bars = (launch.menubar ? 27 : 0) + (launch.toolbar ? 27 : 0) +
       (tabs && !side ? tabHeight : 0);
     if (capabilities().drawing) {
-      const cell = measure(value("terminal_font"), fontSize);
+      const cell = cellSize(zoom);
       if (!cell) optionError("Could not measure the configured terminal font.");
       if (cell) {
         const track = value("scrollbar") === "hidden" ? 0 : 12;
@@ -775,9 +845,10 @@ export function launchOptions(): Launch {
         if (flag === "--color-text") tab.foreground = text;
         else tab.background = text;
       } else if (flag === "--font" && text) {
+        overrides["use_system_font"] = "false";
         const words = text.split(" ");
         const last = words[words.length - 1];
-        const size = Math.round((Number(last) * 4) / 3);
+        const size = Math.round((Number(last) * 400) / 3) / 100;
         if (words.length > 1 && size >= 8 && size <= 72) {
           overrides["font_size"] = String(size);
           overrides["terminal_font"] = text.slice(0, text.length - last.length - 1);
@@ -817,13 +888,10 @@ export function launchOptions(): Launch {
   }
   if (!launch.display && defaultDisplay) launch.display = defaultDisplay;
   if (launch.dropdown && !launch.role) launch.role = "terminal-dropdown";
-  const base = Number(value("font_size"));
-  let size = base;
-  for (let step = 0; step < Math.abs(launch.zoom); step++) {
-    size = launch.zoom > 0 ? size * 1.2 : size / 1.2;
-  }
-  launch.zoom = Math.max(8, Math.min(72, Math.round(size))) - base;
-  geometry(launch, value("default_geometry"), base + launch.zoom);
-  if (requestedGeometry) geometry(launch, requestedGeometry, base + launch.zoom);
+  const steps = launch.zoom;
+  launch.zoom = 0;
+  for (let step = 0; step < Math.abs(steps); step++) launch.zoom = nextZoom(launch.zoom, steps > 0);
+  geometry(launch, value("default_geometry"), launch.zoom);
+  if (requestedGeometry) geometry(launch, requestedGeometry, launch.zoom);
   return launch;
 }

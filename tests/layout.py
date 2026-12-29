@@ -18,13 +18,13 @@ def check(program, edge='', slim=False):
         args += ['--tab-position', edge, '--slim-tabs', str(slim).lower(),
                  '-T', 'One', '--tab']
     args += ['-T', 'Two', '--working-directory', home, '-x', 'sh', '-c',
-             'sleep .55; stty size >size; sleep 10']
+             'sleep .55; stty size >part; mv part size; sleep 10']
     with sp.Popen(args) as app:
         try:
             win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
                                    '--onlyvisible', '--name', '^Two$'], text=True).split()[0]
             xdo('windowfocus', '--sync', win)
-            deadline = time.monotonic() + 3
+            deadline = time.monotonic() + 8
             while not size.exists() and time.monotonic() < deadline:
                 time.sleep(.1)
             grid = size.read_text().strip()

@@ -58,11 +58,23 @@ folder, startup command, scrollback limit, font, colors, cursor style,
 key bindings and tab behavior. Saved profile changes apply to future tabs.
 Font, color, scrollback and cursor changes also apply to open tabs.
 Use Unlimited scrollback to retain the full history of a running tab.
-Choose a left, right or hidden scrollbar and set an ANSI palette of 16 colors.
-You can also enable a login shell, visual bell, background activity markers
-and scrolling on output. Disable Scroll on keystroke to keep your place in history while typing.
-Set a background image by its local path and set the background opacity from
-0 to 100 percent. Both settings update open tabs.
+Choose a left, right or hidden scrollbar and set an ANSI palette of 16 colors,
+or pick a palette with its text colors from **Load a color preset**. Bold text
+and the text under the cursor can have colors of their own.
+Turn on **Use the desktop theme's text and background colors** to follow the
+desktop, or **Vary the background color of each tab** to tell tabs apart.
+**Character width** and **Line height** space the cells of the font.
+You can also enable a login shell, an audible or visual bell, a request for
+attention on a bell and scrolling on output. A tab with new output changes to the
+**Tab activity color** for the seconds set in **Tab activity time**, and keeps a
+weaker shade until you open it. Set the time to 0 to turn this off.
+Disable Scroll on keystroke to keep your place in history while typing.
+Set a background image by its local path, choose to tile, center, scale, stretch or
+fill it, and set the background opacity from 0 to 100 percent. Without an image, a
+compositing window manager shows the desktop through the background. These settings
+update open tabs.
+When a command ends in a held tab, a bar offers to run it again. Turn off **Offer
+to relaunch a finished command** to hide it.
 Set Ambiguous character width to `narrow` or `wide`, or pass
 `--ambiguous-width narrow` or `--ambiguous-width wide` when starting Terminal.
 
@@ -128,7 +140,8 @@ It also hides when it loses the focus, unless **Keep Open** beside the tabs is
 on. Its programs keep running.
 Preferences controls both dimensions, horizontal and vertical placement,
 borders, tab visibility, opacity, focus behavior, the time of a sliding
-animation and whether the window stays above others. Position
+animation, a status icon in the notification area and whether the window stays
+above others. Click the icon to show or hide the window. Position
 percentages measure the free space left after sizing the window. `--maximize`, `--fullscreen`,
 `--minimize` and `--hide-borders` set the initial window state. **View → Toggle
 Fullscreen** and **Toggle Window Borders** change it later. With Auto-hide mouse enabled in
@@ -141,8 +154,10 @@ Press F1 or use **Help → Contents** to open local instructions. Choose
 Press the new key combination and Enter. Backspace clears the assignment
 and Delete restores its default. A shortcut already in use must be cleared
 before assigning it to another action. The menus show the current bindings.
-The help, File menu and direct tab shortcuts can also be reassigned. Menu
-mnemonics and Shift history keys are reserved. The table shows the defaults.
+The help, File menu, direct tab and history shortcuts can also be reassigned.
+Hold Alt to see the access key of each menu, such as Alt+F for File. The letters
+underlined in an open menu choose its commands. A shortcut with the same keys goes first.
+**Disable menu access keys** sends them to the shell instead. The table shows the defaults.
 
 | Shortcut | Action |
 | --- | --- |
@@ -153,7 +168,7 @@ mnemonics and Shift history keys are reserved. The table shows the defaults.
 | Shift+Up / Shift+Down | Scroll one line |
 | Shift+Home / Shift+End | Go to the beginning or end of history |
 | Wheel over tabs | Switch tabs without wrapping |
-| Ctrl+Shift+M / F10 | Toggle the menubar or temporarily open the File menu |
+| Ctrl+Shift+M / F10 | Toggle the menubar or go to it. Then use the arrow keys and Enter |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+Page Up / Ctrl+Page Down | Previous or next tab |
 | Alt+1 through Alt+9 | Switch directly to a tab |

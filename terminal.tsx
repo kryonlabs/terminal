@@ -34,11 +34,11 @@ import {
   paste as terminalPaste,
   search as terminalSearch,
   pointer as terminalPointer,
+  focus as terminalFocus,
   linkAt as terminalLinkAt,
   scroll as terminalScroll,
   scrollOffset as terminalScrollOffset,
   key as terminalKey,
-  measure,
   moveSession,
   openPort,
   closePort,
@@ -58,14 +58,18 @@ import "ziran/mui/controls.css";
 import "ziran/mui/surfaces.css";
 import "ziran/mui/navigation.css";
 import {
+  cellSize,
   color,
   defaultTab,
   findSetting,
   lowerAscii,
   launchOptions,
   launchWords,
+  mixColors,
+  nextZoom,
   profile,
   save,
+  setThemeColors,
   settings,
   shellQuote,
   validate,
@@ -79,6 +83,8 @@ import { binding, bindShortcuts, shortcutLabel, stroke, validStroke } from "./sh
 import { saveContents } from "./contents";
 import { encodingGroups } from "./encodings";
 import { optionError } from "./options";
+import { presets } from "./presets";
+import { statusIconCommands, updateStatusIcon } from "./status-icon";
 import { answered, control, joinWindows, markUsed, position, windowGroup } from "./windows";
 import type { MovedTab, WindowRequest } from "./windows";
 import {
@@ -103,7 +109,13 @@ interface Tab {
   status: number;
   launch: LaunchTab;
   restoreOffset: number;
-  activity: boolean;
+  // A visual bell rang while the tab was in the background.
+  bell: boolean;
+  // New output colors the label for some time and then leaves a weaker color.
+  activity: "" | "new" | "old";
+  activityEnd: number;
+  // The command ended, and nobody answered the offer to run it again.
+  offerRelaunch: boolean;
 }
 
 interface ClosedTab {
@@ -119,6 +131,7 @@ interface MenuItem {
   checked?: boolean;
   link?: boolean;
   disabled?: boolean;
+  accessKey?: string;
 }
 
 const appearance = systemTheme();
@@ -181,6 +194,16 @@ let canDrop = false;
 let pointerInside = false;
 let closing = false;
 let focused = false;
+// Programs draw again after a new size, which is no activity.
+let width = 0;
+let height = 0;
+let resizeEnd = 0;
+// Menus underline their keys while Alt is held or the keyboard opened them.
+const altHeld = signal(false);
+const keyboardMenu = signal(false);
+let menuBar = false;
+// The desktop shows through the terminal's background.
+const seeThrough = signal(false);
 let ports: ReturnType<typeof joinWindows> = [];
 // A new window that waits for this tab, or this window waiting for its tab.
 let detaching: { id: number; group: string; until: number; moved: MovedTab } | null = null;
@@ -262,15 +285,24 @@ function activate(id: number): void {
     active.value = id;
     guestDirty = true;
   }
-  const index = tabIndex(id);
-  if (index >= 0) tabs.value[index].activity = false;
+  clearActivity(id);
   bellUntil.value = 0;
   lastInput = time;
   focus("terminal-pane");
 }
 
+const idleTab = { bell: false, activity: "" as const, activityEnd: 0, offerRelaunch: false };
+
+function clearActivity(id: number): void {
+  const index = tabIndex(id);
+  if (index < 0) return;
+  tabs.value[index].bell = false;
+  tabs.value[index].activity = "";
+}
+
 function openTab(tab: Tab, select: boolean): void {
   tabs.value.push(tab);
+  terminalFocus(pool, tab.id, false);
   guestDirty = true;
   if (select) activate(tab.id);
 }
@@ -299,7 +331,7 @@ function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
     readOnly: false,
     hold: spec.hold,
     status: -1,
-    activity: false,
+    ...idleTab,
     launch: spec,
     restoreOffset
   }, select);
@@ -333,7 +365,7 @@ function adoptTab(id: number, moved: MovedTab): void {
     readOnly: moved.readOnly,
     hold: moved.hold,
     status: moved.status,
-    activity: false,
+    ...idleTab,
     launch: spec,
     restoreOffset: 0
   }, true);
@@ -415,15 +447,45 @@ function awaitTab(now: number): boolean {
   return true;
 }
 
+// The width beside the text: its margin and the scrollbar.
+function sideWidth(): number {
+  return value("scrollbar") === "hidden" ? 8 : 20;
+}
+
+function visibleRows(): number {
+  const pane = bounds("terminal-pane");
+  const cell = cellSize(zoom.value);
+  return pane && cell ? Math.max(1, Math.floor((pane.height - 8) / cell.height)) : 1;
+}
+
 // The grid of a new window for this one, in the form of --geometry.
 function gridSize(): string {
   const pane = bounds("terminal-pane");
-  const cell = measure(value("terminal_font"), Number(value("font_size")) + zoom.value);
+  const cell = cellSize(zoom.value);
   if (launch.dropdown || !pane || !cell) return "";
-  const track = value("scrollbar") === "hidden" ? 0 : 12;
-  const columns = Math.floor((pane.width - 8 - track) / cell.width);
-  const rows = Math.floor((pane.height - 8) / cell.height);
-  return columns > 0 && rows > 0 ? `${columns}x${rows}` : "";
+  const columns = Math.floor((pane.width - sideWidth()) / cell.width);
+  return columns > 0 ? `${columns}x${visibleRows()}` : "";
+}
+
+// A program asked for this many rows and columns.
+function resizeWindow(columns: number, rows: number): void {
+  const view = viewport();
+  const pane = bounds("terminal-pane");
+  const cell = cellSize(zoom.value);
+  if (launch.dropdown || view.maximized || view.fullscreen || !pane || !cell) return;
+  const across = view.width - pane.width + sideWidth() + columns * cell.width;
+  const down = view.height - pane.height + 8 + rows * cell.height;
+  control(`size ${Math.ceil(across)} ${Math.ceil(down)}`);
+}
+
+// Tell programs which tab has the keyboard.
+let focusedTab = 0;
+function updateFocus(): void {
+  const id = focused && !dialog.value ? active.value : 0;
+  if (id === focusedTab) return;
+  if (tabIndex(focusedTab) >= 0) terminalFocus(pool, focusedTab, false);
+  if (id) terminalFocus(pool, id, true);
+  focusedTab = id;
 }
 
 /** Move a running tab to a new window, at a place on the desktop if given. */
@@ -767,8 +829,58 @@ function refreshDirectory(tab: Tab): boolean {
   return true;
 }
 
+// Show the background image, or else the desktop. Without a compositing window
+// manager the background stays opaque.
+function updateBackdrop(): void {
+  const opacity = Number(value("background_opacity"));
+  const style = value("background_image_style") as "filled";
+  seeThrough.value = !backdrop && opacity < 100 && control("transparentAvailable");
+  if (seeThrough.value) setBackdrop(pool, null, opacity, "transparent");
+  else setBackdrop(pool, backdrop, backdrop ? opacity : 100, style);
+}
+
+function useThemeColors(): void {
+  const theme = appearance.result.value;
+  if (theme.state === "ready" &&
+      setThemeColors(theme.theme.colors.text, theme.theme.colors.window))
+    setZoom(zoom.value);
+}
+
+function tabColor(tab: Tab): string {
+  const own = tab.launch.titleColor ?? "";
+  if (!tab.activity) return own;
+  const marked = value("tab_activity_color");
+  if (tab.activity === "new") return marked;
+  const theme = appearance.result.value;
+  return mixColors(marked, own || (theme.state === "ready" ? theme.theme.colors.text : "#808080"));
+}
+
+// Mark output in every tab that the user is not looking at.
+function trackActivity(tab: Tab, now: number, output: boolean): boolean {
+  if (tab.activity === "new" && now >= tab.activityEnd) {
+    tab.activity = "old";
+    return true;
+  }
+  const seconds = Number(value("tab_activity_timeout"));
+  if (!output || !seconds || now < resizeEnd || (focused && tab.id === active.value)) return false;
+  const changed = tab.activity !== "new";
+  tab.activity = "new";
+  tab.activityEnd = now + seconds * 1000;
+  return changed;
+}
+
+function ringBell(tab: Tab, now: number): boolean {
+  if (value("audible_bell") === "true") control("bell");
+  if (value("urgent_bell") === "true") control("urgent");
+  if (value("visual_bell") !== "true") return false;
+  if (tab.id === active.value) bellUntil.value = now + 180;
+  else tab.bell = true;
+  return true;
+}
+
 function frame(now: number): boolean {
   const appearanceChanged = appearance.frame(now);
+  if (appearanceChanged || !initialized) useThemeColors();
   time = now;
   if (closing) {
     return false;
@@ -789,6 +901,7 @@ function frame(now: number): boolean {
     }
     if (launch.server) ports = joinWindows(launch.dropdown ? ["window", "dropdown"] : ["window"]);
     if (launch.dropdown) {
+      updateStatusIcon();
       startDropDown(now, launch.fullscreen);
     } else if (launch.offsetX && launch.offsetY && !launch.fullscreen && !launch.maximize) {
       placeWindow(launch.offsetX, launch.offsetY);
@@ -800,7 +913,7 @@ function frame(now: number): boolean {
         notice.value = "Could not load the background image.";
       }
     }
-    setBackdrop(pool, backdrop, Number(value("background_opacity")));
+    updateBackdrop();
     let activeId = 0;
     if (launch.receive) {
       arrival = openPort(windowGroup(launch.receive));
@@ -837,17 +950,46 @@ function frame(now: number): boolean {
   }
   let changed = (canDrop && handleDrop()) || appearanceChanged;
   const view = viewport();
-  if (view.focused && !focused) markUsed();
+  if (view.focused && !focused) {
+    markUsed();
+    clearActivity(active.value);
+    changed = true;
+  }
   focused = view.focused;
+  updateFocus();
+  if (view.width !== width || view.height !== height) {
+    width = view.width;
+    height = view.height;
+    resizeEnd = now + 1500;
+  }
   if (answerWindows() || awaitTab(now) || finishDetach(now)) changed = true;
-  if (launch.dropdown &&
-      dropDownFrame(now, !!dialog.value || !!menu.value || context.value)) changed = true;
+  if (launch.dropdown) {
+    const commands = statusIconCommands();
+    for (let index = 0; index < commands.length; index++) {
+      if (commands[index] === "toggle") {
+        toggleDropDown(now);
+      } else {
+        showDropDown(now);
+        command(commands[index]);
+      }
+      changed = true;
+    }
+    if (dropDownFrame(now, !!dialog.value || !!menu.value || context.value)) changed = true;
+  }
   if (bellUntil.value && now >= bellUntil.value) {
     bellUntil.value = 0;
     changed = true;
   }
   const checkDirectory = now >= nextDirectoryCheck;
-  if (checkDirectory) nextDirectoryCheck = now + (guest ? 100 : 500);
+  if (checkDirectory) {
+    nextDirectoryCheck = now + (guest ? 100 : 500);
+    // A compositing manager can start or end at any time.
+    if (!backdrop && value("background_opacity") !== "100" &&
+        seeThrough.value !== control("transparentAvailable")) {
+      updateBackdrop();
+      changed = true;
+    }
+  }
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
     const state = terminalPoll(pool, tab.id);
@@ -864,16 +1006,11 @@ function frame(now: number): boolean {
       terminalScroll(pool, tab.id, tab.restoreOffset, false);
       tab.restoreOffset = 0;
     }
-    if (state.bell && value("visual_bell") === "true" && tab.id === active.value) {
-      bellUntil.value = now + 180;
-      changed = true;
+    if (state.resize && tab.id === active.value) {
+      resizeWindow(state.resize.columns, state.resize.rows);
     }
-    if (tab.id !== active.value && !tab.activity &&
-        ((state.activity && value("notify_activity") === "true") ||
-         (state.bell && value("visual_bell") === "true"))) {
-      tab.activity = true;
-      changed = true;
-    }
+    if (state.bell && ringBell(tab, now)) changed = true;
+    if (trackActivity(tab, now, state.activity)) changed = true;
     if (state.clipboard !== null) {
       writeClipboard(state.clipboard);
     }
@@ -881,6 +1018,7 @@ function frame(now: number): boolean {
       closeTab(tab.id);
       changed = true;
     } else if (tab.title !== state.title || tab.status !== state.status) {
+      tab.offerRelaunch = state.status >= 0 && value("show_relaunch") === "true";
       tab.title = state.title;
       tab.status = state.status;
       changed = true;
@@ -1020,6 +1158,7 @@ function preferenceText(entry: Setting): string {
   const text = value(entry.key);
   if (entry.initial === "true" || entry.initial === "false")
     return text === "true" ? "On" : "Off";
+  if (entry.key === "color_preset") return "Choose…";
   return text || "None";
 }
 
@@ -1046,7 +1185,8 @@ function showShortcuts(): void {
 function beginDialog(id: string): void {
   const setting = findSetting(id);
   input.value =
-    id === "find" ? query.value : setting && id !== "encoding" ? value(setting.key) : "";
+    id === "find" ? query.value :
+    setting && id !== "encoding" && !offered(setting).length ? value(setting.key) : "";
   if (id === "title-color" && active.value)
     input.value = tabs.value[tabIndex(active.value)].launch.titleColor ?? "";
   if (id === "rename" && active.value)
@@ -1311,7 +1451,11 @@ function applySetting(): void {
     }
     return;
   }
-  if (id === "background_image" || id === "background_opacity") {
+  if (id === "color_preset") {
+    applyPreset(text);
+    return;
+  }
+  if (id.slice(0, 11) === "background_") {
     let next = backdrop;
     if (id === "background_image") {
       next = text ? loadBackdrop(text) : null;
@@ -1325,7 +1469,7 @@ function applySetting(): void {
       return;
     }
     backdrop = next;
-    setBackdrop(pool, backdrop, Number(value("background_opacity")));
+    updateBackdrop();
     closeDialog();
     return;
   }
@@ -1345,71 +1489,130 @@ function applySetting(): void {
   if (id === "tab_position") tabPosition.value = text;
   if (id === "slim_tabs") slimTabs.value = text === "true";
   if (id === "dropdown_keep_open") keepOpen.value = text === "true";
-  if (launch.dropdown && id.slice(0, 9) === "dropdown_") updateDropDown();
+  if (launch.dropdown && id.slice(0, 9) === "dropdown_") {
+    updateDropDown();
+    updateStatusIcon();
+  }
   revision.value++;
   closeDialog();
 }
 
-const newTab: MenuItem = { id: "new", label: "New Tab" };
-const close: MenuItem = { id: "close", label: "Close Tab" };
-const copyHtmlItem: MenuItem = { id: "copy-html", label: "Copy as HTML" };
-const copyItem: MenuItem = { id: "copy", label: "Copy" };
-const pasteItem: MenuItem = { id: "paste", label: "Paste" };
-const selectAll: MenuItem = { id: "select-all", label: "Select All" };
-const find: MenuItem = { id: "find", label: "Find" };
-const preferences: MenuItem = { id: "preferences", label: "Preferences…" };
+function applyPreset(name: string): void {
+  for (let index = 0; index < presets.length; index++) {
+    const preset = presets[index];
+    if (preset.name !== name) continue;
+    const colors: Record<string, string> = {
+      terminal_foreground: preset.foreground,
+      terminal_background: preset.background,
+      terminal_cursor: preset.cursor ?? preset.foreground,
+      bold_color: preset.bold ?? "",
+      tab_activity_color: preset.activity ?? "#aa0000",
+      palette: preset.palette ?? "",
+      use_theme_colors: "false"
+    };
+    let saved = true;
+    for (const key in colors) saved = save(key, colors[key]) && saved;
+    setZoom(zoom.value);
+    if (saved) closeDialog();
+    else message.value = "Could not write the Terminal configuration.";
+    return;
+  }
+}
+
+/** The texts that a preference offers in a list. */
+function offered(entry: Setting | undefined): string[] {
+  if (!entry) return [];
+  if (entry.key === "color_preset") return presets.map((preset) => preset.name);
+  return entry.choices ?? [];
+}
+
+function matchesChoice(choice: string): boolean {
+  return lowerAscii(choice).indexOf(lowerAscii(trim(input.value))) >= 0;
+}
+
+function choose(choice: string): void {
+  input.value = choice;
+  applySetting();
+}
+
+function firstChoice(entry: Setting): void {
+  const choices = offered(entry);
+  const typed = lowerAscii(trim(input.value));
+  let found = "";
+  for (let index = choices.length - 1; index >= 0; index--) {
+    if (matchesChoice(choices[index])) found = choices[index];
+  }
+  for (let index = 0; index < choices.length; index++) {
+    if (lowerAscii(choices[index]) === typed) found = choices[index];
+  }
+  if (!typed) closeDialog();
+  else if (found) choose(found);
+  else message.value = "No matching choice.";
+}
+
+const newTab: MenuItem = { id: "new", label: "New Tab", accessKey: "T" };
+const close: MenuItem = { id: "close", label: "Close Tab", accessKey: "b" };
+const copyHtmlItem: MenuItem = { id: "copy-html", label: "Copy as HTML", accessKey: "H" };
+const copyItem: MenuItem = { id: "copy", label: "Copy", accessKey: "C" };
+const pasteItem: MenuItem = { id: "paste", label: "Paste", accessKey: "P" };
+const selectAll: MenuItem = { id: "select-all", label: "Select All", accessKey: "A" };
+const find: MenuItem = { id: "find", label: "Find", accessKey: "F" };
+const preferences: MenuItem = { id: "preferences", label: "Preferences…", accessKey: "e" };
 const separator: MenuItem = { id: "separator", label: "", kind: "separator" };
 
 function profileItems(): MenuItem[] {
   const items: MenuItem[] = [
-    { id: "read-only", label: "Toggle Read-Only" },
-    { id: "save-contents", label: "Save Contents…" },
-    { id: "rename", label: "Set Title…" },
-    { id: "title-color", label: "Set Title Color…" },
-    { id: "set-encoding", label: "Set Encoding…" },
-    { id: "reset", label: "Reset" },
-    { id: "reset-clear", label: "Reset and Clear" },
-    { id: "relaunch", label: "Relaunch Command" },
-    { id: "signal", label: "Send Signal…" },
+    { id: "read-only", label: "Toggle Read-Only", accessKey: "y" },
+    { id: "scroll-on-output", label: "Toggle Scroll on Output", accessKey: "o" },
+    { id: "save-contents", label: "Save Contents…", accessKey: "v" },
+    { id: "rename", label: "Set Title…", accessKey: "S" },
+    { id: "title-color", label: "Set Title Color…", accessKey: "l" },
+    { id: "set-encoding", label: "Set Encoding…", accessKey: "E" },
+    { id: "reset", label: "Reset", accessKey: "R" },
+    { id: "reset-clear", label: "Reset and Clear", accessKey: "C" },
+    { id: "relaunch", label: "Relaunch Command", accessKey: "a" },
+    { id: "signal", label: "Send Signal…", accessKey: "g" },
     separator
   ];
   for (let index = 0; index < settings.length; index++) {
     const entry = settings[index];
-    if (entry.action) continue;
+    if (entry.action || entry.key === "scroll_on_output") continue;
     items.push({ id: entry.key, label: `${entry.label}…` });
   }
   return items;
 }
 
-const groups: { id: string; label: string; items: MenuItem[] }[] = [
+const groups: { id: string; label: string; accessKey: string; items: MenuItem[] }[] = [
   {
     id: "file",
     label: "File",
+    accessKey: "F",
     items: [
       newTab,
-      { id: "window", label: "New Window" },
-      { id: "folder", label: "Open File Manager Here" },
-      { id: "undo", label: "Undo Close Tab" },
-      { id: "detach", label: "Detach Tab" },
+      { id: "window", label: "New Window", accessKey: "N" },
+      { id: "folder", label: "Open File Manager Here", accessKey: "O" },
+      { id: "undo", label: "Undo Close Tab", accessKey: "U" },
+      { id: "detach", label: "Detach Tab", accessKey: "D" },
       close,
       separator,
-      { id: "quit", label: "Close Window" }
+      { id: "quit", label: "Close Window", accessKey: "W" }
     ]
   },
   {
     id: "edit",
     label: "Edit",
+    accessKey: "E",
     items: [
       copyItem,
       copyHtmlItem,
       pasteItem,
       selectAll,
-      { id: "copy-input", label: "Copy Input to All Tabs…" },
-      { id: "primary", label: "Paste Primary Selection" },
+      { id: "copy-input", label: "Copy Input to All Tabs…", accessKey: "I" },
+      { id: "primary", label: "Paste Primary Selection", accessKey: "S" },
       separator,
       find,
-      { id: "next-match", label: "Find Next" },
-      { id: "previous-match", label: "Find Previous" },
+      { id: "next-match", label: "Find Next", accessKey: "x" },
+      { id: "previous-match", label: "Find Previous", accessKey: "v" },
       separator,
       preferences
     ]
@@ -1417,44 +1620,48 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
   {
     id: "view",
     label: "View",
+    accessKey: "V",
     items: [
-      { id: "toolbar", label: "Toggle Toolbar" },
-      { id: "menubar", label: "Toggle Menubar" },
-      { id: "borders", label: "Toggle Window Borders" },
-      { id: "fullscreen", label: "Toggle Fullscreen" },
+      { id: "toolbar", label: "Toggle Toolbar", accessKey: "T" },
+      { id: "menubar", label: "Toggle Menubar", accessKey: "M" },
+      { id: "borders", label: "Toggle Window Borders", accessKey: "B" },
+      { id: "fullscreen", label: "Toggle Fullscreen", accessKey: "F" },
       separator,
-      { id: "zoom-in", label: "Zoom In" },
-      { id: "zoom-out", label: "Zoom Out" },
-      { id: "zoom-reset", label: "Normal Size" }
+      { id: "zoom-in", label: "Zoom In", accessKey: "I" },
+      { id: "zoom-out", label: "Zoom Out", accessKey: "O" },
+      { id: "zoom-reset", label: "Normal Size", accessKey: "N" }
     ]
   },
   {
     id: "terminal",
     label: "Terminal",
+    accessKey: "T",
     items: profileItems()
   },
   {
     id: "tabs",
     label: "Tabs",
+    accessKey: "a",
     items: [
       newTab,
       close,
       separator,
-      { id: "close-others", label: "Close Other Tabs…" },
-      { id: "left", label: "Move Tab Left" },
-      { id: "right", label: "Move Tab Right" },
-      { id: "last", label: "Last Active Tab" },
-      { id: "next-tab", label: "Next Tab" },
-      { id: "previous-tab", label: "Previous Tab" }
+      { id: "close-others", label: "Close Other Tabs…", accessKey: "O" },
+      { id: "left", label: "Move Tab Left", accessKey: "L" },
+      { id: "right", label: "Move Tab Right", accessKey: "R" },
+      { id: "last", label: "Last Active Tab", accessKey: "A" },
+      { id: "next-tab", label: "Next Tab", accessKey: "N" },
+      { id: "previous-tab", label: "Previous Tab", accessKey: "P" }
     ]
   },
   {
     id: "help",
     label: "Help",
+    accessKey: "H",
     items: [
-      { id: "contents", label: "Contents" },
+      { id: "contents", label: "Contents", accessKey: "C" },
       separator,
-      { id: "about", label: "About Terminal" }
+      { id: "about", label: "About Terminal", accessKey: "A" }
     ]
   }
 ];
@@ -1470,30 +1677,36 @@ if (!available) {
 
 function menuItems(id: string, items: MenuItem[]): MenuItem[] {
   const actions: MenuItem[] = [];
+  const index = tabIndex(active.value);
+  const tab = index < 0 ? undefined : tabs.value[index];
+  const checks: Record<string, boolean> = {
+    fullscreen: viewport().fullscreen,
+    borders: borders.value,
+    menubar: menubar.value,
+    toolbar: toolbar.value,
+    "read-only": readOnly(),
+    "scroll-on-output": !!tab && scrollsOnOutput(tab)
+  };
   for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const label = item.id === "contents" && value("disable_help_shortcut") === "true" &&
-      value("shortcut_contents") === "F1" ? item.label : shortcutLabel(item.id, item.label);
-    if (item.id === "relaunch" || item.id === "signal") {
-      const index = tabIndex(active.value);
-      const disabled = index < 0 || readOnly() ||
-        (item.id === "relaunch" ? tabs.value[index].status < 0 : tabs.value[index].status >= 0);
-      actions.push({ id: item.id, label, disabled });
-    } else if (item.id === "detach") {
-      actions.push({ id: item.id, label, disabled: item.disabled || tabs.value.length < 2 });
-    } else if (item.id === "fullscreen" || item.id === "borders") {
-      const checked = item.id === "borders" ? borders.value : viewport().fullscreen;
-      const disabled = item.disabled || (item.id === "fullscreen" && !canFullscreen());
-      actions.push({ id: item.id, label, kind: "checkbox", checked, disabled });
-    } else if (item.id === "menubar" || item.id === "toolbar" || item.id === "read-only") {
-      const checked = item.id === "menubar" ? menubar.value :
-        item.id === "toolbar" ? toolbar.value : readOnly();
-      actions.push({ id: item.id, label, kind: "checkbox", checked, disabled: item.disabled });
-    } else {
-      actions.push(label === item.label ? item : { id: item.id, label, disabled: item.disabled });
+    const item = { ...items[i] };
+    if (item.id !== "contents" || value("disable_help_shortcut") !== "true" ||
+        value("shortcut_contents") !== "F1") item.label = shortcutLabel(item.id, item.label);
+    if (value("disable_menu_mnemonics") === "true") item.accessKey = undefined;
+    if (checks[item.id] !== undefined) {
+      item.kind = "checkbox";
+      item.checked = checks[item.id];
     }
+    if (item.id === "relaunch") item.disabled = !tab || readOnly() || tab.status < 0;
+    if (item.id === "signal") item.disabled = !tab || readOnly() || tab.status >= 0;
+    if (item.id === "detach" && tabs.value.length < 2) item.disabled = true;
+    if (item.id === "fullscreen" && !canFullscreen()) item.disabled = true;
+    actions.push(item);
   }
   return id === "tabs" ? tabItems(actions) : actions;
+}
+
+function scrollsOnOutput(tab: Tab): boolean {
+  return tab.launch.scrollOnOutput ?? value("scroll_on_output") === "true";
 }
 
 function tabItems(actions: MenuItem[]): MenuItem[] {
@@ -1537,14 +1750,25 @@ function command(id: string): void {
   if (id === "relaunch") {
     const index = tabIndex(active.value);
     if (index >= 0 && !readOnly() && tabs.value[index].status >= 0) {
-      if (terminalRelaunch(pool, active.value)) tabs.value[index].status = -1;
-      else notice.value = "Could not relaunch the command.";
+      if (terminalRelaunch(pool, active.value)) {
+        tabs.value[index].status = -1;
+        tabs.value[index].offerRelaunch = false;
+      } else notice.value = "Could not relaunch the command.";
     }
     return;
   }
   if (id === "read-only") {
     const index = tabIndex(active.value);
     if (index >= 0) tabs.value[index].readOnly = !readOnly();
+    return;
+  }
+  if (id === "scroll-on-output") {
+    const index = tabIndex(active.value);
+    if (index >= 0) {
+      const tab = tabs.value[index];
+      tab.launch.scrollOnOutput = !scrollsOnOutput(tab);
+      terminalProfile(pool, tab.id, profile(zoom.value, tab.launch));
+    }
     return;
   }
   if (id === "window" || id === "folder") {
@@ -1554,7 +1778,10 @@ function command(id: string): void {
       return;
     }
     if (id === "window") {
-      const problem = launchWindow(["--working-directory", path]);
+      const args = ["--working-directory", path];
+      const grid = value("inherit_geometry") === "true" ? gridSize() : "";
+      if (grid) args.push("--geometry=" + grid);
+      const problem = launchWindow(args);
       if (problem) notice.value = problem;
       return;
     }
@@ -1666,11 +1893,11 @@ function command(id: string): void {
     return;
   }
   if (id === "zoom-in") {
-    setZoom(Math.min(64, zoom.value + 1));
+    setZoom(nextZoom(zoom.value, true));
     return;
   }
   if (id === "zoom-out") {
-    setZoom(Math.max(-64, zoom.value - 1));
+    setZoom(nextZoom(zoom.value, false));
     return;
   }
   if (id === "zoom-reset") {
@@ -1684,8 +1911,15 @@ function mods(event: KeyEvent | PointerEvent | WheelEvent): number {
   return (event.shiftKey ? 1 : 0) + (event.altKey ? 2 : 0) + (event.ctrlKey ? 4 : 0);
 }
 
-function openMenu(id: string): boolean {
+// F10 only selects the menu bar. Enter or an arrow then goes to the first item.
+function openMenu(id: string, bar = false): boolean {
   menu.value = id;
+  keyboardMenu.value = true;
+  menuBar = bar;
+  if (bar) {
+    focus("terminal-menubar");
+    return true;
+  }
   for (let i = 0; i < groups.length; i++) {
     const group = groups[i];
     if (group.id === id && group.items.length) {
@@ -1730,8 +1964,27 @@ function key(event: KeyEvent): boolean {
     applySetting();
     return true;
   }
-  if (dialog.value || context.value || menu.value) return false;
   const name = lowerAscii(event.key);
+  altHeld.value = name === "alt";
+  if (menu.value && menuBar && (name === "enter" || name === "arrowdown")) {
+    return openMenu(menu.value);
+  }
+  if (menu.value && (name === "arrowleft" || name === "arrowright")) {
+    for (let index = 0; index < groups.length; index++) {
+      if (groups[index].id !== menu.value) continue;
+      const next = index + (name === "arrowleft" ? groups.length - 1 : 1);
+      return openMenu(groups[next % groups.length].id, menuBar);
+    }
+  }
+  if (context.value && !event.ctrlKey && value("disable_menu_mnemonics") !== "true") {
+    const items = tabContext.value ? tabContextItems : contextItems;
+    for (let index = 0; index < items.length; index++) {
+      if (lowerAscii(items[index].accessKey ?? "") !== name) continue;
+      command(items[index].id);
+      return true;
+    }
+  }
+  if (dialog.value || context.value || menu.value) return false;
   if (event.ctrlKey || event.altKey || event.shiftKey || event.key.length > 1) {
     const text = stroke(event);
     const shortcut = binding(text);
@@ -1745,7 +1998,7 @@ function key(event: KeyEvent): boolean {
           return true;
         }
       } else if (action === "open-menu") {
-        if (text !== "F10" || value("disable_menu_shortcut") !== "true") return openMenu("file");
+        if (text !== "F10" || value("disable_menu_shortcut") !== "true") return openMenu("file", true);
       } else if (action !== "contents" || text !== "F1" || value("disable_help_shortcut") !== "true") {
         command(action);
         return true;
@@ -1755,17 +2008,8 @@ function key(event: KeyEvent): boolean {
   if (!available) return false;
   if (event.altKey && !event.ctrlKey && !event.shiftKey) {
     if (value("disable_menu_mnemonics") !== "true") {
-      const mnemonics: Record<string, string> = {
-        f: "file",
-        e: "edit",
-        v: "view",
-        t: "terminal",
-        a: "tabs",
-        h: "help"
-      };
-      const group = mnemonics[name];
-      if (group) {
-        return openMenu(group);
+      for (let index = 0; index < groups.length; index++) {
+        if (lowerAscii(groups[index].accessKey) === name) return openMenu(groups[index].id);
       }
     }
   }
@@ -1960,14 +2204,15 @@ function pointerUp(event: PointerEvent): void {
 function wheel(event: WheelEvent): boolean {
   showMouse();
   const delta = event.deltaY || event.deltaX;
-  if (active.value && event.ctrlKey && event.shiftKey && delta) {
+  if (active.value && event.ctrlKey && event.shiftKey && delta && value("wheel_zoom") === "true") {
     command(delta < 0 ? "zoom-in" : "zoom-out");
     return true;
   }
   if (active.value && event.deltaY) {
     const up = event.deltaY < 0;
-    if (!point(event, 5, up ? 4 : 5)) {
-      terminalScroll(pool, active.value, up ? 3 : -3, false);
+    if (readOnly() || !point(event, 5, up ? 4 : 5)) {
+      const lines = Math.ceil(visibleRows() / 10);
+      terminalScroll(pool, active.value, up ? lines : -lines, false);
     }
   }
   return true;
@@ -2130,6 +2375,44 @@ function terminalDialog() {
               )}
             </div>
           </div>
+        ) : offered(entry).length ? (
+          <div className="terminal-preferences">
+            <input
+              id="terminal-dialog-input"
+              aria-label="Filter choices"
+              placeholder="Filter"
+              value={input.value}
+              onInput={(text: string) => {
+                input.value = text;
+                message.value = "";
+              }}
+              onKeyDown={(event: KeyEvent) => {
+                if (event.key !== "Enter" || !entry) return false;
+                firstChoice(entry);
+                return true;
+              }}
+            />
+            <p when={message.value !== ""} className="terminal-error" role="status">
+              {message.value}
+            </p>
+            <div className="terminal-preference-list" role="radiogroup" aria-label={settingTitle(entry)}>
+              {offered(entry).map((choice) => (
+                <button
+                  key={choice}
+                  when={matchesChoice(choice)}
+                  role="radio"
+                  aria-checked={value(dialog.value) === choice}
+                  className="terminal-preference"
+                  onClick={() => choose(choice)}
+                >
+                  <span>{choice}</span>
+                  <span className="terminal-preference-value">
+                    {value(dialog.value) === choice ? "✓" : ""}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         ) : dialog.value === "contents" ? (
           <div className="terminal-help">
             <strong>Tabs and windows</strong>
@@ -2252,7 +2535,7 @@ function terminalDialog() {
         </button>
         <button
           when={dialog.value !== "about" && dialog.value !== "contents" && dialog.value !== "preferences" &&
-            dialog.value !== "encoding" && dialog.value !== "set-encoding"}
+            dialog.value !== "encoding" && dialog.value !== "set-encoding" && !offered(entry).length}
           disabled={dialog.value === "find" && !input.value}
           className="mui-filled"
           onClick={applySetting}
@@ -2276,13 +2559,13 @@ function terminalDialog() {
 }
 
 const tabContextItems: MenuItem[] = [
-  { id: "rename", label: "Set Title…" },
-  { id: "title-color", label: "Set Title Color…" },
-  { id: "left", label: "Move Tab Left" },
-  { id: "right", label: "Move Tab Right" },
-  { id: "read-only", label: "Toggle Read-Only" },
-  { id: "detach", label: "Detach Tab" },
-  { id: "close-others", label: "Close Other Tabs…" },
+  { id: "rename", label: "Set Title…", accessKey: "S" },
+  { id: "title-color", label: "Set Title Color…", accessKey: "l" },
+  { id: "left", label: "Move Tab Left", accessKey: "L" },
+  { id: "right", label: "Move Tab Right", accessKey: "R" },
+  { id: "read-only", label: "Toggle Read-Only", accessKey: "y" },
+  { id: "detach", label: "Detach Tab", accessKey: "D" },
+  { id: "close-others", label: "Close Other Tabs…", accessKey: "O" },
   close,
   newTab
 ];
@@ -2293,12 +2576,12 @@ const contextItems: MenuItem[] = [
   copyItem,
   copyHtmlItem,
   pasteItem,
-  { id: "read-only", label: "Toggle Read-Only" },
-  { id: "primary", label: "Paste Primary Selection" },
+  { id: "read-only", label: "Toggle Read-Only", accessKey: "y" },
+  { id: "primary", label: "Paste Primary Selection", accessKey: "S" },
   selectAll,
   find,
   preferences,
-  { id: "menubar", label: "Toggle Menubar" },
+  { id: "menubar", label: "Toggle Menubar", accessKey: "M" },
   newTab
 ];
 
@@ -2318,6 +2601,52 @@ function contentStyle(): string {
     : "height:100%";
 }
 
+// The window starts see-through, which it cannot become later.
+function windowBackground(): string {
+  return launch.preferences || (initialized && !seeThrough.value) ? "#000000" : "transparent";
+}
+
+function appStyle(): string {
+  const find = dialog.value === "find" ? Number(value("find_opacity")) / 100 : 1;
+  return `${appearance.style()};${contentStyle()};--terminal-dialog-opacity:${find}` +
+    (seeThrough.value ? ";background:transparent" : "");
+}
+
+function accessLabel(label: string, key = "") {
+  const place = value("disable_menu_mnemonics") === "true" || !key ? -1 : label.indexOf(key);
+  if (place < 0) return <span>{label}</span>;
+  return (
+    <span>
+      {label.slice(0, place)}
+      <span className="mui-access-key">{label.charAt(place)}</span>
+      {label.slice(place + 1)}
+    </span>
+  );
+}
+
+// The active tab whose finished command can run again.
+function finishedTab(): Tab | undefined {
+  const index = tabIndex(active.value);
+  return index >= 0 && tabs.value[index].offerRelaunch ? tabs.value[index] : undefined;
+}
+
+function dismissRelaunch(forever: boolean): void {
+  const tab = finishedTab();
+  if (tab) tab.offerRelaunch = false;
+  if (forever && !save("show_relaunch", "false"))
+    notice.value = "Could not write the Terminal configuration.";
+  revision.value++;
+  focus("terminal-pane");
+}
+
+function relaunchText(): string {
+  const tab = finishedTab();
+  if (!tab) return "";
+  return tab.status > 128
+    ? `The command was ended by signal ${tab.status - 128}.`
+    : `The command finished with status ${tab.status}.`;
+}
+
 function paneStyle(): string {
   return mouseHidden.value && !dialog.value && !menu.value && !context.value
     ? "cursor:none"
@@ -2334,6 +2663,11 @@ const terminalOutput = (
       value("cursor_blink") === "false" ||
       Math.floor((time - lastInput) / 500) % 2 === 0
     }
+    textVisible={() => {
+      const mode = value("text_blink");
+      return mode === "never" || (mode !== "always" && (mode === "focused") !== focused) ||
+        Math.floor(time / 500) % 2 === 0;
+    }}
     className={
       linkHovered.value ? "terminal-pane terminal-link-hover" : "terminal-pane"
     }
@@ -2368,7 +2702,7 @@ export default (
     windowIcon={windowArtwork && windowArtwork.ok ? windowArtwork.image : undefined}
     w={launch.preferences ? 590 : launch.width}
     h={launch.preferences ? 580 : launch.height}
-    bg="#000000"
+    bg={windowBackground()}
     decorated={launch.borders}
     alwaysOnTop={launch.dropdown && value("dropdown_keep_above") === "true"}
     maximized={launch.maximize && !launch.dropdown}
@@ -2378,13 +2712,17 @@ export default (
     onCloseRequest={requestClose}
   >
     <main
-      className={`${appearance.className()} terminal-app`}
-      style={`${appearance.style()};${contentStyle()}`}
+      className={`${appearance.className()} terminal-app${
+        altHeld.value || (keyboardMenu.value && menu.value) ? "" : " terminal-hide-keys"
+      }`}
+      style={appStyle()}
       onKeyDown={key}
       onFrame={frame}
     >
       <header
+        id="terminal-menubar"
         className="terminal-menubar"
+        tabIndex={-1}
         when={!launch.preferences && (menubar.value || menu.value !== "")}
         aria-label="Terminal menu"
       >
@@ -2392,11 +2730,13 @@ export default (
           <Menu
             id={`terminal-menu-${group.id}`}
             label={() => group.label}
+            trigger={() => accessLabel(group.label, group.accessKey)}
             items={() => menuItems(group.id, group.items)}
             open={() => menu.value === group.id}
             onOpenChange={(open: boolean) => {
               if (open || menu.value === group.id) {
                 menu.value = open ? group.id : "";
+                if (open) keyboardMenu.value = false;
               }
             }}
             onSelect={command}
@@ -2465,7 +2805,7 @@ export default (
             >
               <button
                 id={`terminal-tab-${tab.id}`}
-                style={tab.launch.titleColor ? `color:${tab.launch.titleColor}` : ""}
+                style={tabColor(tab) ? `color:${tabColor(tab)}` : ""}
                 role="tab"
                 aria-selected={tab.id === active.value}
                 aria-controls="terminal-pane"
@@ -2493,7 +2833,7 @@ export default (
                 onPointerUp={endTabDrag}
                 onPointerCancel={cancelTabDrag}
               >
-                {tab.activity ? "● " : ""}{title(tab)}
+                {tab.bell ? "● " : ""}{title(tab)}
                 {tab.readOnly ? " [Read-Only]" : ""}
               </button>
               <button
@@ -2537,7 +2877,15 @@ export default (
             Preferences
           </button>
         </div>
-        {terminalOutput}
+        <div className="terminal-body">
+          <div className="terminal-relaunch" when={!!finishedTab()} role="status">
+            <span>{relaunchText()}</span>
+            <button id="terminal-relaunch" onClick={() => command("relaunch")}>Relaunch</button>
+            <button id="terminal-relaunch-never" onClick={() => dismissRelaunch(true)}>Do not ask again</button>
+            <button aria-label="Close" onClick={() => dismissRelaunch(false)}>×</button>
+          </div>
+          {terminalOutput}
+        </div>
       </div>
       <p className="terminal-notice" when={bellUntil.value > 0}>Bell</p>
       <p className="terminal-notice" when={notice.value !== ""} role="status">
@@ -2565,7 +2913,7 @@ export default (
                 command(item.id);
               }}
             >
-              {shortcutLabel(item.id, item.label)}
+              {accessLabel(shortcutLabel(item.id, item.label), item.accessKey)}
             </button>
           ))}
         </div>

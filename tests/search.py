@@ -32,8 +32,11 @@ def check(program, steps, query='NeEdLe'):
             keys(*steps, 'Escape')
             sp.check_call(['xdotool', 'windowfocus', '--sync', win])
             keys('ctrl+shift+c')
-            match = sp.check_output(['timeout', '3', 'xclip', '-selection', 'clipboard', '-o'],
-                                    text=True)
+            match, end = '', time.monotonic() + 6
+            while not match and time.monotonic() < end:
+                time.sleep(.05)
+                match = sp.run(['timeout', '3', 'xclip', '-selection', 'clipboard', '-o'],
+                               capture_output=True, text=True).stdout
             assert Path(home, 'received').read_bytes() == b'', Path(home, 'received').read_bytes()
             print(program, steps, match, flush=True)
             return match

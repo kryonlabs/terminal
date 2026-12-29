@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as home:
                                    '--onlyvisible', '--name', '^Export$'], text=True).split()[0]
             sp.check_call(['xdotool', 'windowfocus', '--sync', win])
             time.sleep(.7)
-            keys('alt+t', 'Down', 'Return', 'slash', 'o', 'l', 'd', 'Return')
+            keys('alt+t', 'v', 'slash', 'o', 'l', 'd', 'Return')
             assert existing.read_text() == 'untouched'
             keys('ctrl+a', 'slash', 'l', 'o', 'g', 'Return')
             for _ in range(30):

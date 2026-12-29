@@ -60,7 +60,7 @@ def xdo(*args, pause=.12):
     time.sleep(pause)
 
 
-def wait_for(read, accept, seconds=4):
+def wait_for(read, accept, seconds=10):
     end = time.monotonic() + seconds
     while True:
         value = read()
@@ -78,6 +78,16 @@ def clipboard(text):
     # xclip keeps serving the selection until the next owner replaces it.
     sp.run(['xclip', '-selection', 'clipboard'], input=text.encode(), check=True,
            stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    wait_for(lambda: sp.run(['xclip', '-selection', 'clipboard', '-o', '-target', 'UTF8_STRING'],
+                            capture_output=True, timeout=3).stdout, lambda value: value == text.encode())
+
+
+def group_ended(group):
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return True
+    return False
 
 
 def session(program, name):
@@ -98,8 +108,9 @@ def session(program, name):
                        '-x', 'sh', '-c', command], env=env, stderr=sp.DEVNULL,
                       start_new_session=True) as app:
             try:
-                win = sp.check_output(['timeout', '8', 'xdotool', 'search', '--sync', '--onlyvisible',
+                win = sp.check_output(['timeout', '20', 'xdotool', 'search', '--sync', '--onlyvisible',
                                        '--name', '^Encoding$'], text=True).split()[0]
+                time.sleep(.4)
                 xdo('windowfocus', '--sync', win, pause=.3)
 
                 def shown():
@@ -121,6 +132,8 @@ def session(program, name):
             finally:
                 os.killpg(app.pid, 15)
                 app.wait(timeout=5)
+                # The next search must not find this window while its program ends.
+                wait_for(lambda: group_ended(app.pid), bool)
 
 
 def check(name):

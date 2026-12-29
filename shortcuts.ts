@@ -32,6 +32,7 @@ export const shortcuts: Shortcut[] = [
   shortcut("paste", "Paste (alternate)", "Ctrl+Shift+Insert", "_alt"),
   shortcut("paste", "Paste (Shift+Insert)", "Shift+Insert", "_insert"),
   shortcut("primary", "Paste Primary Selection"),
+  shortcut("primary", "Paste Primary Selection (alternate)", "", "_alt"),
   shortcut("select-all", "Select All", "Ctrl+Shift+A"),
   shortcut("copy-input", "Copy Input to All Tabs"),
   shortcut("preferences", "Preferences"),
@@ -46,6 +47,7 @@ export const shortcuts: Shortcut[] = [
   shortcut("zoom-out", "Zoom Out", "Ctrl+-"),
   shortcut("zoom-reset", "Normal Size", "Ctrl+0"),
   shortcut("read-only", "Toggle Read-Only"),
+  shortcut("scroll-on-output", "Toggle Scroll on Output"),
   shortcut("save-contents", "Save Contents"),
   shortcut("rename", "Set Title", "Ctrl+Shift+S"),
   shortcut("title-color", "Set Title Color"),
@@ -99,11 +101,6 @@ export function validStroke(text: string): boolean {
     return number >= 1 && number <= 24 && "F" + number === key;
   }
   if (key === text) return false;
-  if (text === "Shift+Home" || text === "Shift+End" || text === "Shift+ArrowUp" ||
-      text === "Shift+ArrowDown" || text === "Shift+PageUp" || text === "Shift+PageDown")
-    return false;
-  if (text.length === 5 && text.slice(0, 4) === "Alt+" && "FEVTAH".indexOf(key) >= 0)
-    return false;
   if (key.length === 1) {
     if (text.slice(0, 6) === "Shift+") return false;
     return "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.,/;[]".indexOf(key) >= 0;

@@ -28,6 +28,8 @@
 }
 
 .terminal-menubar .terminal-menu-trigger {
+  display: flex;
+  align-items: center;
   flex: 0 0 auto;
   min-width: 0;
   white-space: nowrap;
@@ -101,6 +103,38 @@
   padding: 8px;
   color: var(--mui-text);
   background: var(--mui-surface);
+}
+
+.terminal-hide-keys .mui-access-key {
+  text-decoration: none;
+}
+
+.terminal-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.terminal-relaunch {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--mui-text);
+  background: var(--mui-surface);
+  border-bottom: 1px solid var(--mui-divider);
+  font-size: 13px;
+}
+
+.terminal-relaunch span {
+  flex: 1 1 auto;
+}
+
+#terminal-dialog {
+  opacity: var(--terminal-dialog-opacity, 1);
 }
 
 .terminal-find-options {
