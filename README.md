@@ -143,9 +143,11 @@ mnemonics and Shift history keys are reserved. The table shows the defaults.
 | Ctrl+Shift+wheel | Zoom in or out |
 
 In **Find**, enter text and press Enter to select the newest match. Enter or
-Alt+P moves back through matching rows. Alt+N moves forward. The search ignores
-case and wraps through scrollback. Escape closes Find and leaves the match
-selected for copying.
+Alt+P moves to the previous match, including matches on the same line. Alt+N
+moves forward. Toggle **Match case** (Alt+C), **Whole words** (Alt+W),
+**Regular expression** (Alt+R) or **Wrap around** (Alt+A). By default, Find
+ignores case and wraps through scrollback. Escape leaves the match selected
+for copying.
 
 ## Launching windows and tabs
 

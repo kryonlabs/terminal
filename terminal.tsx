@@ -26,7 +26,7 @@ import {
   poll as terminalPoll,
   selection as terminalSelection,
   paste as terminalPaste,
-  find as terminalFind,
+  search as terminalSearch,
   pointer as terminalPointer,
   linkAt as terminalLinkAt,
   scroll as terminalScroll,
@@ -36,6 +36,7 @@ import {
 import { Dialog, DialogActions, DialogBody } from "ziran/ui/dialog";
 import { Popover } from "ziran/ui/popover";
 import { Menu } from "ziran/mui/menu";
+import { Checkbox } from "ziran/mui/checkbox";
 import { systemTheme } from "ziran/mui/system";
 import "ziran/mui/palette.css";
 import "ziran/mui/foundation.css";
@@ -119,6 +120,10 @@ const message = signal("");
 const query = signal("");
 const bellUntil = signal(0);
 let matchSession = 0;
+const matchCase = signal(false);
+const wholeWord = signal(false);
+const useRegex = signal(false);
+const wrapSearch = signal(true);
 const notice = signal(available ? "" : support.reason);
 const windowArtwork = launch.icon
   ? launch.icon.charAt(0) === "/"
@@ -775,33 +780,38 @@ function closeDialog(): void {
   focus("terminal-pane");
 }
 
+function toggleSearch(key: string): boolean {
+  if (key === "Alt+C") matchCase.value = !matchCase.value;
+  else if (key === "Alt+W") wholeWord.value = !wholeWord.value;
+  else if (key === "Alt+R") useRegex.value = !useRegex.value;
+  else if (key === "Alt+A") wrapSearch.value = !wrapSearch.value;
+  else return false;
+  matchSession = 0;
+  message.value = "";
+  focus("terminal-dialog-input");
+  return true;
+}
+
 function search(direction: number, text: string): void {
   const id = active.value;
   if (!id || !text) return;
-  const start = matchSession !== id || query.value !== text;
-  const offset = start ? terminalScrollOffset(pool, id) : 0;
-  if (start) {
-    // Find wraps from the row after or before the selection. Anchor at the
-    // opposite edge so a new query starts at the end or start of history.
-    if (direction < 0) {
-      terminalScroll(pool, id, 1000000000);
-      terminalPointer(pool, id, 0, 0, 6, 0, 0);
-    } else {
-      terminalPointer(pool, id, 0, 0, 3, 0, 0);
-    }
-  }
+  const restart = matchSession !== id || query.value !== text;
   query.value = text;
-  if (terminalFind(pool, id, text.toLowerCase(), direction)) {
+  const result = terminalSearch(pool, id, text, direction, {
+    restart,
+    matchCase: matchCase.value,
+    wholeWord: wholeWord.value,
+    regex: useRegex.value,
+    wrap: wrapSearch.value
+  });
+  if (result === 1) {
     matchSession = id;
     message.value = "";
   } else {
-    if (start) {
-      terminalPointer(pool, id, 0, 0, 4, 0, 0);
-      terminalScroll(pool, id, offset - terminalScrollOffset(pool, id));
-    }
-    matchSession = 0;
+    if (restart) matchSession = 0;
     if (!dialog.value) beginDialog("find");
-    message.value = "No matching text.";
+    message.value = result === -1 ? "Invalid regular expression." :
+      result === -2 ? "Search exceeded its resource limit." : "No matching text.";
   }
   if (dialog.value === "find") focus("terminal-dialog-input");
 }
@@ -1336,6 +1346,7 @@ function openMenu(id: string): boolean {
 function key(event: KeyEvent): boolean {
   if (dialog.value === "find") {
     const text = stroke(event);
+    if (toggleSearch(text)) return true;
     const shortcut = binding(text);
     if (text === "Alt+P" || (shortcut && shortcut.action === "previous-match")) {
       search(-1, input.value);
@@ -1772,6 +1783,18 @@ function terminalDialog() {
                 return false;
               }}
             />
+            {dialog.value === "find" ? (
+              <div className="terminal-find-options">
+                <Checkbox id="find-case" label={() => "Match case (Alt+C)"}
+                  checked={() => matchCase.value} onChange={() => toggleSearch("Alt+C")} />
+                <Checkbox id="find-word" label={() => "Whole words (Alt+W)"}
+                  checked={() => wholeWord.value} onChange={() => toggleSearch("Alt+W")} />
+                <Checkbox id="find-regex" label={() => "Regular expression (Alt+R)"}
+                  checked={() => useRegex.value} onChange={() => toggleSearch("Alt+R")} />
+                <Checkbox id="find-wrap" label={() => "Wrap around (Alt+A)"}
+                  checked={() => wrapSearch.value} onChange={() => toggleSearch("Alt+A")} />
+              </div>
+            ) : null}
             <p
               when={message.value !== ""}
               className={dialog.value === "copy-input" ? "" : "terminal-error"}

@@ -43,6 +43,8 @@ or personal profile is needed.
 | `check-restore` | Restore desktop and rooted Taiji tabs from a shared state directory and inspect actual child executables, roots and active tab |
 | `check-taiji` | Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor and request another window |
 
+`check-search` also exercises Kryon’s case and whole-word options, same-row
+navigation, disabled wrap and a regular expression after wide Unicode cells.
 `check-broadcast` also verifies read-only exclusion. `check-history` checks
 Kryon's opt-out for scrolling on keystrokes and queries actual PTY dimensions
 before zoom, after zoom and after reset. `check-options` also checks the
@@ -103,7 +105,7 @@ Neither pin requires a package publication.
 | --- | --- |
 | Child processes | Moving a live PTY to a separate window remains unsupported. Undo starts a new shell. |
 | Terminal controls | Character encoding selection remains open. |
-| Search and selection | The session search accepts a literal string and direction. Find ignores case, wraps and advances by row. Multiple matches on one row, regular expressions, case and word options, rich text copy and desktop-wide primary selection need provider support. |
+| Search and selection | Search operates within a physical row. Rich text copy and desktop-wide primary selection remain open. |
 | Command line | Kryon accepts `--command=` so Taiji can clear the startup command. Color arguments support `#RRGGBB`. Named colors remain unsupported. |
 | Window behavior | Runtime decoration and fullscreen changes, minimized startup, display selection, window role and startup notification need host support. Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
 | Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |

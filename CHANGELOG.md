@@ -24,5 +24,5 @@
 - Edit shortcuts for commands, menus and tab positions, and send unassigned Ctrl+letter keys to the shell.
 - Choose a default grid size, slim tabs and a tab strip on any edge of the window.
 - Open local help from F1 or Help, and switch tabs or open Preferences and Help on the toolbar.
-- Keep Find open while moving backward and forward through matching rows in scrollback.
+- Find individual matches with regular expressions, case, whole word and wrap options.
 - Accept joined short options and report missing or unknown options before opening a shell.

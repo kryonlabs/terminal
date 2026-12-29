@@ -103,6 +103,13 @@
   background: var(--mui-surface);
 }
 
+.terminal-find-options {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
 .terminal-error {
   color: #ffb4ab;
 }

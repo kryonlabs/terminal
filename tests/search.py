@@ -12,7 +12,7 @@ def keys(*names):
         time.sleep(.22)
 
 
-def check(program, steps):
+def check(program, steps, query='NeEdLe'):
     with sp.Popen([program, '--disable-server', '-T', 'Lookup', '--working-directory', home,
                    '-x', 'sh', '-c', 'cat rows; stty raw -echo; cat >received']) as app:
         try:
@@ -27,7 +27,7 @@ def check(program, steps):
                 other = [w for w in windows if w != win]
                 assert len(other) == 1, windows
                 sp.check_call(['xdotool', 'windowfocus', '--sync', other[0]])
-            sp.check_call(['xdotool', 'type', '--delay', '35', 'NeEdLe'])
+            sp.check_call(['xdotool', 'type', '--delay', '35', query])
             time.sleep(.25)
             keys(*steps, 'Escape')
             sp.check_call(['xdotool', 'windowfocus', '--sync', win])
@@ -50,3 +50,12 @@ with tempfile.TemporaryDirectory() as home:
                             (('Return', 'alt+n'), 'needle')]:
         for program in ['xfce4-terminal', 'build/terminal']:
             assert check(program, steps) == expected, (program, steps, expected)
+
+    Path(home, 'rows').write_text('needle NeedLE needleX NEEDLE\n界 😀 foo42\n')
+    for query, steps, expected in [
+            ('needle', ('Return', 'alt+p', 'alt+p'), 'NeedLE'),
+            ('needle', ('alt+w', 'Return', 'alt+p'), 'NeedLE'),
+            ('NeedLE', ('alt+c', 'Return'), 'NeedLE'),
+            ('needle', ('alt+a', 'Return', 'alt+n'), 'NEEDLE'),
+            ('FOO[0-9]+$', ('alt+r', 'Return'), 'foo42')]:
+        assert check('build/terminal', steps, query) == expected, (steps, expected)
