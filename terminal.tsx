@@ -79,6 +79,7 @@ const pool = terminalCreate();
 const tabs = signal<Tab[]>([]);
 const active = signal(0);
 const menu = signal("");
+const toolbar = signal(launch.toolbar);
 const menubar = signal(launch.menubar);
 const context = signal(false);
 const contextLink = signal("");
@@ -107,11 +108,14 @@ let dragTab = 0;
 let initialized = false;
 let pointerInside = false;
 let closing = false;
+let previousTab = 0;
+const closedTabs: LaunchTab[] = [];
 
 function activate(id: number): void {
   menu.value = "";
   context.value = false;
   if (active.value !== id) {
+    previousTab = active.value;
     active.value = id;
   }
   lastInput = time;
@@ -209,6 +213,16 @@ function closeTab(id: number): void {
   if (index < 0) {
     return;
   }
+  const current = tabs.value[index];
+  // Reopen a fresh shell. Never repeat the previous process or command.
+  if (closedTabs.length >= 32) closedTabs.shift();
+  closedTabs.push({
+    cwd: terminalDirectory(pool, id) || current.launch.cwd,
+    shell: current.launch.shell,
+    command: "",
+    title: current.manualTitle,
+    hold: false
+  });
   terminalClose(pool, id);
   const remaining: Tab[] = [];
   for (let i = 0; i < tabs.value.length; i++) {
@@ -229,6 +243,7 @@ function cycle(by: number): void {
   const list = tabs.value;
   if (list.length) {
     const index = tabIndex(active.value);
+    if (value("cycle_tabs") === "false" && (index + by < 0 || index + by >= list.length)) return;
     activate(list[(index + by + list.length) % list.length].id);
   }
 }
@@ -255,7 +270,12 @@ function moveTab(event: PointerEvent): void {
       }
     }
   }
-  if (from !== to) {
+  reorder(from, to);
+}
+
+function reorder(from: number, to: number): void {
+  const list = tabs.value;
+  if (from >= 0 && to >= 0 && to < list.length && from !== to) {
     const reordered: Tab[] = [];
     for (let index = 0; index < list.length; index++) {
       let source = index;
@@ -407,6 +427,7 @@ function setZoom(next: number): void {
 function beginDialog(id: string): void {
   const setting = findSetting(id);
   input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
+  if (id === "rename" && active.value) input.value = tabs.value[tabIndex(active.value)].manualTitle;
   message.value = "";
   dialog.value = id;
   focus(id === "about" ? "terminal-dialog-close" : "terminal-dialog-input");
@@ -433,6 +454,12 @@ function search(direction: number, text: string): void {
 
 function applySetting(): void {
   const id = dialog.value;
+  if (id === "rename") {
+    const index = tabIndex(active.value);
+    if (index >= 0) tabs.value[index].manualTitle = trim(input.value);
+    closeDialog();
+    return;
+  }
   if (id === "find") {
     search(1, input.value);
     return;
@@ -494,7 +521,7 @@ const find: MenuItem = { id: "find", label: "Find    Ctrl+Shift+F" };
 const separator: MenuItem = { id: "separator", label: "", kind: "separator" };
 
 function profileItems(): MenuItem[] {
-  const items: MenuItem[] = [newTab, pasteItem, separator];
+  const items: MenuItem[] = [{ id: "rename", label: "Set Title…    Ctrl+Shift+S" }, separator];
   for (let index = 0; index < settings.length; index++) {
     const entry = settings[index];
     items.push({ id: entry.key, label: `${entry.label}…` });
@@ -506,7 +533,9 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
   {
     id: "file",
     label: "File",
-    items: [newTab, close, separator, { id: "quit", label: "Quit    Ctrl+Shift+Q" }]
+    items: [newTab, { id: "window", label: "New Window    Ctrl+Shift+N" },
+      { id: "folder", label: "Open File Manager Here" },
+      { id: "undo", label: "Undo Close Tab    Ctrl+Shift+D" }, close, separator, { id: "quit", label: "Quit    Ctrl+Shift+Q" }]
   },
   {
     id: "edit",
@@ -525,6 +554,7 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
     id: "view",
     label: "View",
     items: [
+      { id: "toolbar", label: "Toggle Toolbar" },
       { id: "menubar", label: "Toggle Menubar    Ctrl+Shift+M" },
       separator,
       { id: "zoom-in", label: "Zoom In    Ctrl++" },
@@ -544,6 +574,9 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       newTab,
       close,
       separator,
+      { id: "left", label: "Move Tab Left    Ctrl+Shift+PgUp" },
+      { id: "right", label: "Move Tab Right    Ctrl+Shift+PgDn" },
+      { id: "last", label: "Last Active Tab" },
       { id: "next-tab", label: "Next Tab    Ctrl+Tab" },
       { id: "previous-tab", label: "Previous Tab    Ctrl+Shift+Tab" }
     ]
@@ -567,6 +600,34 @@ function command(id: string): void {
   menu.value = "";
   context.value = false;
   focus("terminal-pane");
+  if (id === "window" || id === "folder") {
+    const path = active.value ? terminalDirectory(pool, active.value) : "";
+    if (!path) {
+      notice.value = "Could not locate the current directory.";
+      return;
+    }
+    const result = id === "window" ? desktopRequest({ op: "terminal", path }) : desktopRequest({ op: "open", path });
+    if (!result.ok) notice.value = result.message;
+    return;
+  }
+  if (id === "left" || id === "right") {
+    const from = tabIndex(active.value);
+    reorder(from, from + (id === "left" ? -1 : 1));
+    return;
+  }
+  if (id === "last") {
+    if (tabIndex(previousTab) >= 0) activate(previousTab);
+    return;
+  }
+  if (id === "undo") {
+    const spec = closedTabs.pop();
+    if (spec && !add(spec)) closedTabs.push(spec);
+    return;
+  }
+  if (id === "toolbar") {
+    toolbar.value = !toolbar.value;
+    return;
+  }
   if (id === "new") {
     add(defaultTab(active.value ? terminalDirectory(pool, active.value) : ""));
     return;
@@ -674,6 +735,10 @@ function key(event: KeyEvent): boolean {
   if (event.ctrlKey && event.shiftKey && !event.altKey) {
     const shortcuts: Record<string, string> = {
       t: "new",
+      n: "window",
+      d: "undo",
+      s: "rename",
+      insert: "paste",
       m: "menubar",
       w: "close",
       q: "quit",
@@ -687,7 +752,9 @@ function key(event: KeyEvent): boolean {
     action = shortcuts[name] ?? "";
   }
   if (event.ctrlKey && !event.altKey) {
-    if (name === "tab" || name === "pageup" || name === "pagedown") {
+    if (event.shiftKey && (name === "pageup" || name === "pagedown")) {
+      action = name === "pageup" ? "left" : "right";
+    } else if (name === "tab" || name === "pageup" || name === "pagedown") {
       action =
         name === "pageup" || (name === "tab" && event.shiftKey)
           ? "previous-tab"
@@ -710,7 +777,7 @@ function key(event: KeyEvent): boolean {
     return true;
   }
   if (event.altKey && !event.ctrlKey && !event.shiftKey) {
-    const number = "12345678".indexOf(name);
+    const number = "123456789".indexOf(name);
     if (name.length === 1 && number >= 0 && number < tabs.value.length) {
       activate(tabs.value[number].id);
       return true;
@@ -747,6 +814,10 @@ function key(event: KeyEvent): boolean {
     (name === "pageup" || name === "pagedown")
   ) {
     terminalScroll(pool, active.value, name === "pageup" ? 1 : -1, true);
+    return true;
+  }
+  if (event.shiftKey && !event.ctrlKey && !event.altKey && (name === "arrowup" || name === "arrowdown")) {
+    terminalScroll(pool, active.value, name === "arrowup" ? 1 : -1, false);
     return true;
   }
   const choice =
@@ -886,6 +957,7 @@ function pointerUp(event: PointerEvent): void {
   pointerHeld = false;
   if (selected) {
     primary = selected;
+    if (value("copy_on_select") === "true") writeClipboard(selected);
   }
 }
 
@@ -919,6 +991,7 @@ function openContext(event: PointerEvent): boolean {
 }
 
 function settingTitle(entry: Setting | undefined): string {
+  if (dialog.value === "rename") return "Set Title";
   return dialog.value === "find"
     ? "Find"
     : dialog.value === "about"
@@ -945,7 +1018,7 @@ function terminalDialog() {
         ) : (
           <div className="mui-form-control">
             <label for="terminal-dialog-input">
-              {dialog.value === "find" ? "Find text" : entry ? entry.label : "Value"}
+              {dialog.value === "find" ? "Find text" : dialog.value === "rename" ? "Title (leave empty for automatic)" : entry ? entry.label : "Value"}
             </label>
             <input
               id="terminal-dialog-input"
@@ -999,7 +1072,7 @@ const contextItems: MenuItem[] = [
 function showTabs(): boolean {
   return (
     available &&
-    launch.toolbar &&
+    !launch.dropdown &&
     (tabs.value.length > 1 ||
       (revision.value >= 0 && value("always_show_tabs") === "true"))
   );
@@ -1017,7 +1090,7 @@ const terminalOutput = (
     session={() => (active.value ? { pool, id: active.value } : null)}
     poll={false}
     interactive={false}
-    blink={() => Math.floor((time - lastInput) / 500) % 2 === 0}
+    blink={() => value("cursor_blink") === "false" || Math.floor((time - lastInput) / 500) % 2 === 0}
     className={
       linkHovered.value ? "terminal-pane terminal-link-hover" : "terminal-pane"
     }
@@ -1086,6 +1159,13 @@ export default (
           />
         ))}
       </header>
+      <div className="terminal-menubar" when={toolbar.value && available} role="toolbar" aria-label="Terminal actions">
+        <button className="terminal-menu-trigger" onClick={() => command("new")}>New Tab</button>
+        <button className="terminal-menu-trigger" onClick={() => command("window")}>New Window</button>
+        <button className="terminal-menu-trigger" onClick={() => command("copy")}>Copy</button>
+        <button className="terminal-menu-trigger" onClick={() => command("paste")}>Paste</button>
+        <button className="terminal-menu-trigger" onClick={() => command("find")}>Find</button>
+      </div>
       <div
         className="terminal-tabs"
         when={showTabs()}

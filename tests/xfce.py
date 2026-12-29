@@ -38,3 +38,22 @@ with tempfile.TemporaryDirectory() as home:
                                       mode, '-H', '-x', 'printf', '\033]0;Child\007'])
         check(program, 'Terminal - ' + home, ['--default-working-directory', home, '--tab', '-H',
                               '-x', 'sh', '-c', 'printf "\\033]0;%s\\007" "$PWD"'])
+
+    for program in ['xfce4-terminal', 'build/terminal']:
+        with sp.Popen([program, '--disable-server', '-T', 'Alpha', '--tab', '-T', 'Beta',
+                       '--tab', '-T', 'Gamma']) as child:
+            try:
+                win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
+                                       '--onlyvisible', '--name', '^Gamma$'], text=True).split()[0]
+                sp.check_call(['xdotool', 'windowfocus', '--sync', win])
+                for key, expected in [('ctrl+shift+Page_Up', 'Gamma'), ('alt+3', 'Beta'),
+                                      ('ctrl+Page_Up', 'Gamma'), ('ctrl+shift+w', 'Beta'),
+                                      ('ctrl+shift+d', 'Gamma')]:
+                    sp.check_call(['xdotool', 'key', '--delay', '35', key])
+                    time.sleep(.25)
+                    actual = sp.check_output(['xdotool', 'getwindowname', win], text=True).strip()
+                    print(program, key, actual, flush=True)
+                    assert actual == expected, (key, actual, expected)
+            finally:
+                child.terminate()
+                child.wait(timeout=3)

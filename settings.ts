@@ -89,6 +89,9 @@ export const settings: Setting[] = [
     hint: "narrow or wide"
   },
   { key: "auto_hide_mouse", label: "Auto-hide mouse", initial: "false" },
+  { key: "copy_on_select", label: "Copy on select", initial: "false" },
+  { key: "cursor_blink", label: "Blink cursor", initial: "true" },
+  { key: "cycle_tabs", label: "Cycle tabs", initial: "true" },
   { key: "always_show_tabs", label: "Always show tabs", initial: "false" },
   { key: "middle_click_closes_tab", label: "Middle click closes tab", initial: "true" },
   {
@@ -345,9 +348,9 @@ export function profile(zoom: number, tab: LaunchTab, changedKey = "", changedVa
 
 export function defaultTab(cwd: string): LaunchTab {
   return {
-    shell: value("shell"),
+    shell: env("TAIJI_ROOT") ? (env("SHELL") || value("shell")) : value("shell"),
     cwd: cwd || value("working_directory"),
-    command: value("command"),
+    command: env("TAIJI_ROOT") ? "" : value("command"),
     title: "",
     hold: false
   };
@@ -379,7 +382,7 @@ export function launchOptions(): Launch {
     zoom: 0,
     sessionEligible: tab.command === "",
     menubar: true,
-    toolbar: true,
+    toolbar: false,
     width: 900,
     height: 580,
     dropdown: false,
