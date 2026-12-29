@@ -54,6 +54,12 @@ with tempfile.TemporaryDirectory() as home:
                 win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
                                        '--onlyvisible', '--name', '^Gamma$'], text=True).split()[0]
                 sp.check_call(['xdotool', 'windowfocus', '--sync', win])
+                for button, expected in [('4', 'Beta'), ('5', 'Gamma'), ('5', 'Gamma')]:
+                    sp.check_call(['xdotool', 'mousemove', '--window', win, '25', '43',
+                                   'click', button])
+                    time.sleep(.2)
+                    actual = sp.check_output(['xdotool', 'getwindowname', win], text=True).strip()
+                    assert actual == expected, (program, button, actual, expected)
                 for key, expected in [('ctrl+shift+Page_Up', 'Gamma'), ('alt+3', 'Beta'),
                                       ('ctrl+Page_Up', 'Gamma'), ('ctrl+shift+w', 'Beta'),
                                       ('ctrl+shift+d', 'Gamma')]:

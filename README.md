@@ -53,6 +53,7 @@ folder, startup command, scrollback limit, font, colors, cursor style,
 key bindings and tab behavior. Saved profile changes apply to future tabs.
 Font, color, scrollback and cursor changes also apply to open tabs.
 Use Unlimited scrollback to retain the full history of a running tab.
+Disable Scroll on keystroke to keep your place in history while typing.
 Set a background image by its local path and set the background opacity from
 0 to 100 percent. Both settings update open tabs.
 Set Ambiguous character width to `narrow` or `wide`, or pass
@@ -93,6 +94,8 @@ and stops every tab's shell before Terminal exits.
 | Ctrl+Shift+S | Set the tab title, or clear it to resume automatic titles |
 | Ctrl+Shift+Page Up / Page Down | Move the active tab left or right |
 | Shift+Up / Shift+Down | Scroll one line |
+| Shift+Home / Shift+End | Go to the beginning or end of history |
+| Wheel over tabs | Switch tabs without wrapping |
 | Ctrl+Shift+M / F10 | Toggle the menubar or open the File menu |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+Page Up / Ctrl+Page Down | Previous or next tab |
@@ -125,7 +128,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-drop check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-history check-drop check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xdotool,
 xclip, Python GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment

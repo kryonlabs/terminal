@@ -31,6 +31,7 @@ export const settings: Setting[] = [
     initial: "5000",
     hint: "Number of lines to retain, up to 100000"
   },
+  { key: "scroll_on_keystroke", label: "Scroll on keystroke", initial: "true" },
   { key: "unlimited_scrollback", label: "Unlimited scrollback", initial: "false" },
   { key: "terminal_foreground", label: "Foreground color", initial: "#ffffff" },
   { key: "terminal_background", label: "Background color", initial: "#000000" },

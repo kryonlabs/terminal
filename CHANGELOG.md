@@ -9,3 +9,4 @@
 - Save the active terminal screen and scrollback to a new UTF-8 file.
 - Send a line of text to every writable tab without running the command.
 - Insert shell-quoted paths when dropping local files into a terminal.
+- Jump to either end of history, control scrolling on keystrokes and use the wheel to switch tabs.

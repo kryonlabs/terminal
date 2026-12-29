@@ -1063,6 +1063,16 @@ function key(event: KeyEvent): boolean {
     terminalScroll(pool, active.value, name === "arrowup" ? 1 : -1, false);
     return true;
   }
+  if (
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    (name === "home" || name === "end")
+  ) {
+    // The session scroll operation clamps the offset to retained history.
+    terminalScroll(pool, active.value, name === "home" ? 1000000000 : -1000000000);
+    return true;
+  }
   if (readOnly()) return true;
   const choice =
     name === "backspace"
@@ -1070,6 +1080,10 @@ function key(event: KeyEvent): boolean {
       : name === "delete"
         ? value("delete_binding")
         : "auto";
+  const offset =
+    value("scroll_on_keystroke") === "false"
+      ? terminalScrollOffset(pool, active.value)
+      : 0;
   const changed = terminalKey(
     pool,
     active.value,
@@ -1084,6 +1098,7 @@ function key(event: KeyEvent): boolean {
           : 0
   );
   if (changed) {
+    if (offset) terminalScroll(pool, active.value, offset);
     lastInput = time;
     if (pointerInside && value("auto_hide_mouse") === "true") {
       mouseHidden.value = true;
@@ -1472,6 +1487,15 @@ export default (
         className="terminal-tabs"
         when={showTabs()}
         role="tablist"
+        onWheel={(event: WheelEvent) => {
+          if (mods(event)) return false;
+          const delta = event.deltaY || event.deltaX;
+          if (!delta) return false;
+          const target = tabIndex(active.value) + (delta > 0 ? 1 : -1);
+          if (target >= 0 && target < tabs.value.length)
+            activate(tabs.value[target].id);
+          return true;
+        }}
         aria-label="Terminal tabs"
       >
         {tabs.value.map((tab) => (
