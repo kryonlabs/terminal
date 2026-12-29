@@ -14,9 +14,8 @@ The Linux native build needs GTK3/GIO, PangoCairo, Fontconfig and GdkPixbuf with
 headers and `pkg-config` metadata. The pinned libvterm parser compiles into the
 portable image. Set `BUILD_DIR` to select another build directory.
 
-The locked `ziran/process` package is missing Linux host headers. The native
-build currently needs the canonical module sources linked through
-`ziran.local.toml`. See the [package details](docs/xfce.md#published-packages).
+The lockfile pins the process and terminal modules to source revisions in the
+sibling Ziran checkout. The other dependencies use published bundles.
 
 From `kryon/terminal`, restore the dependencies, check the app and build it.
 
@@ -58,7 +57,9 @@ folder, startup command, scrollback limit, font, colors, cursor style,
 key bindings and tab behavior. Saved profile changes apply to future tabs.
 Font, color, scrollback and cursor changes also apply to open tabs.
 Use Unlimited scrollback to retain the full history of a running tab.
-Disable Scroll on keystroke to keep your place in history while typing.
+Choose a left, right or hidden scrollbar and set an ANSI palette of 16 colors.
+You can also enable a login shell, visual bell, background activity markers
+and scrolling on output. Disable Scroll on keystroke to keep your place in history while typing.
 Set a background image by its local path and set the background opacity from
 0 to 100 percent. Both settings update open tabs.
 Set Ambiguous character width to `narrow` or `wide`, or pass
@@ -83,8 +84,11 @@ launcher. They ignore saved desktop commands and host working directories.
 With several tabs open, **Close Window** and Ctrl+Shift+Q ask before closing.
 Escape cancels, Alt+A closes only the active tab, and Alt+W or Ctrl+Enter
 closes the entire window. Turn off **Confirm closing multiple tabs** in
-Preferences to skip the prompt. A single tab closes immediately, even with
-a foreground job running.
+Preferences to skip the prompt. **Confirm closing a running job** protects individual
+tabs with an active foreground job. An idle shell closes immediately.
+Use **Terminal → Send Signal** to signal the foreground process group.
+**Reset** restores terminal modes and **Reset and Clear** also clears the
+screen and scrollback. Both keep the process running.
 
 Drop local files into the terminal pane to insert shell-quoted paths, each
 followed by a space. Drops respect the current namespace and read-only mode.
@@ -149,13 +153,16 @@ selected for copying.
 Unknown options, missing arguments, invalid title modes and out-of-range zoom
 levels report an error on standard error and exit with status 1. Short options
 can be joined, as in `-HTBuild -x make`. A standalone `--` stops option parsing.
-`-x` takes the remaining words as the command and its arguments.
+`-x` takes the remaining words as the command and its arguments. `-e` parses a
+single command string with quoting. Neither expands variables or runs shell
+redirections. Pass a shell explicitly when needed. Use **Relaunch Command**
+to run a finished `--hold` command again in the same tab.
 Use `--class NAME` to set the X11 window class. `-I` or `--icon` accepts a
 system icon name or an absolute image path within the current namespace.
 **Default window size** sets the starting grid in columns and rows. It starts
 at `80x24`. An explicit `--geometry 80x24+37+53` requests 80 columns and 24 rows at the given offset.
 Negative offsets measure from the right and bottom of the monitor. Terminal
-estimates cell size, so the final grid can vary with the font.
+measures the configured font and accounts for the scrollbar before opening the grid.
 
 Use `--window` between windows and `--tab` between tabs. Terminal selects the
 last tab unless you mark a tab with `--active-tab`. `--default-working-directory`
@@ -190,7 +197,7 @@ from `kryon/terminal`.
 make check all
 make compare check-input check-keys check-broadcast check-history check-options \
   check-preferences check-close check-tabs check-appearance check-dropdown \
-  check-mouse check-shortcuts check-layout check-search check-drop \
+  check-mouse check-shortcuts check-layout check-session-controls check-search check-drop \
   check-contents check-windows check-taiji check-restore
 ```
 

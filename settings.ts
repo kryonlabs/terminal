@@ -1,7 +1,8 @@
 import { shortcuts, validStroke } from "./shortcuts";
 import { information, optionError } from "./options";
 import { trim } from "ziran/text/ascii";
-import { readConfig, writeConfig } from "ziran/terminal/terminal";
+import type { Profile } from "ziran/terminal/terminal";
+import { measure, capabilities, readConfig, writeConfig } from "ziran/terminal/terminal";
 import { argv, env } from "ziran/process/command";
 
 export interface Setting {
@@ -20,6 +21,13 @@ export const settings: Setting[] = [
     label: "Restore previous tabs on startup",
     initial: "false"
   },
+  { key: "login_shell", label: "Run shell as a login shell", initial: "false" },
+  { key: "confirm_job", label: "Confirm closing a running job", initial: "true" },
+  { key: "visual_bell", label: "Show visual bell", initial: "false" },
+  { key: "notify_activity", label: "Mark activity in other tabs", initial: "false" },
+  { key: "scroll_on_output", label: "Scroll on output", initial: "false" },
+  { key: "scrollbar", label: "Scrollbar position", initial: "right", hint: "left, right or hidden" },
+  { key: "palette", label: "ANSI palette", initial: "", hint: "16 comma-separated #RRGGBB colors or empty for defaults" },
   { key: "command", label: "Startup command", initial: "" },
   {
     key: "terminal_font",
@@ -148,6 +156,7 @@ export interface LaunchTab {
   shell: string;
   cwd: string;
   command: string;
+  direct?: boolean;
   title: string;
   titleColor?: string;
   hold: boolean;
@@ -340,6 +349,14 @@ export function validate(entry: Setting, text: string): boolean {
   if (entry.initial === "true" || entry.initial === "false") {
     return text === "true" || text === "false";
   }
+  if (entry.key === "scrollbar") return text === "left" || text === "right" || text === "hidden";
+  if (entry.key === "palette") {
+    if (!text) return true;
+    const colors = text.split(",");
+    if (colors.length !== 16) return false;
+    for (let i = 0; i < colors.length; i++) if (color(trim(colors[i])) < 0) return false;
+    return true;
+  }
   if (entry.key === "tab_position") {
     return text === "top" || text === "bottom" || text === "left" || text === "right";
   }
@@ -390,11 +407,17 @@ export function profile(
   tab: LaunchTab,
   changedKey = "",
   changedValue = ""
-) {
+): Profile {
   function get(key: string): string {
     return key === changedKey ? changedValue : value(key);
   }
   const shape = get("cursor_style");
+  const bar = get("scrollbar");
+  const palette: number[] = [];
+  if (get("palette")) {
+    const colors = get("palette").split(",");
+    for (let i = 0; i < colors.length; i++) palette.push(color(trim(colors[i])));
+  }
   return {
     font: get("terminal_font"),
     size: Math.max(8, Math.min(72, Number(get("font_size")) + zoom)),
@@ -405,6 +428,9 @@ export function profile(
     selectionForeground: color(get("terminal_selection_foreground")),
     selectionBackground: color(get("terminal_selection_background")),
     cursorShape: shape === "underline" ? 2 : shape === "bar" ? 3 : 1,
+    palette,
+    scrollbar: bar === "left" ? "left" : bar === "hidden" ? "hidden" : "right",
+    scrollOnOutput: get("scroll_on_output") === "true",
     allowBold: get("allow_bold") === "true",
     ambiguousWidthWide: get("ambiguous_width_wide") === "wide"
   };
@@ -465,10 +491,15 @@ function geometry(launch: Launch, spec: string, fontSize: number): void {
     const tabHeight = value("slim_tabs") === "true" ? 25 : 32;
     const bars = (launch.menubar ? 27 : 0) + (launch.toolbar ? 27 : 0) +
       (tabs && !side ? tabHeight : 0);
-    // The session API does not expose Pango cell measurements. Estimate the
-    // font grid only after processing every font, zoom and chrome option.
-    launch.width = Math.min(4096, columns * Math.ceil(fontSize * 0.6) + 20 + (side ? 156 : 0));
-    launch.height = Math.min(4096, rows * Math.ceil(fontSize * 1.15) + 8 + bars);
+    if (capabilities().drawing) {
+      const cell = measure(value("terminal_font"), fontSize);
+      if (!cell) optionError("Could not measure the configured terminal font.");
+      if (cell) {
+        const track = value("scrollbar") === "hidden" ? 0 : 12;
+        launch.width = Math.min(4096, columns * cell.width + 8 + track + (side ? 156 : 0));
+        launch.height = Math.min(4096, rows * cell.height + 8 + bars);
+      }
+    }
   }
   if (x >= 0 && y > x + 1 && y + 1 < text.length && text.indexOf("x", x) < 0) {
     launch.offsetX = text.slice(x, y);
@@ -500,8 +531,8 @@ export function launchOptions(): Launch {
     preferences: false,
     menubar: value("show_menubar") === "true",
     toolbar: value("show_toolbar") === "true",
-    width: 0,
-    height: 0,
+    width: 820,
+    height: 491,
     dropdown: false,
     borders: value("show_borders") === "true",
     maximize: value("maximize_default") === "true",
@@ -568,6 +599,7 @@ export function launchOptions(): Launch {
         command += (n > i + 1 ? " " : "") + shellQuote(args[n]);
       }
       tab.command = command;
+      tab.direct = true;
       break;
     }
     if (arg === "--preferences") {
@@ -694,6 +726,7 @@ export function launchOptions(): Launch {
       } else if (flag === "--command" || flag === "-e") {
         launch.sessionEligible = false;
         tab.command = text;
+        tab.direct = true;
       } else if (flag === "--geometry") {
         requestedGeometry = text;
       } else if (entry && validate(entry, text)) {

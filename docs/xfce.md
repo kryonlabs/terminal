@@ -6,11 +6,7 @@ The reference is the Linux `xfce4-terminal` 1.1.4 application, the
 [search dialog](https://github.com/xfce-mirror/xfce4-terminal/blob/xfce4-terminal-1.1.4/terminal/terminal-search-dialog.c),
 [usage guide](https://docs.xfce.org/apps/xfce4-terminal/usage) and
 [preferences](https://docs.xfce.org/apps/xfce4-terminal/preferences).
-On Linux the build at `f4e47da` passed all 20 checks below across focused
-runs, including 13 comparisons with Xfce and seven Kryon integration checks.
-The tests use the current Ziran checkout with local module links. The tested
-terminal module revision is `29aa5f1655202cba32314db6aea7e76a3f13704f`.
-Full parity remains open.
+The Linux comparisons use a private display and real PTYs. Full parity remains open.
 
 ## Direct comparisons
 
@@ -21,6 +17,7 @@ or personal profile is needed.
 | Target | Observations compared between Xfce and Kryon |
 | --- | --- |
 | `compare` | Joined short options, the `--` delimiter, initial and active tabs, inherited launch directory, shell title updates, `%#`, `%d`, `%D`, `%w`, dynamic title modes, wheel navigation, keyboard tab moves, reopening tabs in place and retaining focus after a background close |
+| `check-session-controls` | Quoted command vectors, plus Kryon checks for login shells, foreground jobs, signals, reset, held commands, scrollbar, palette and font metrics |
 | `check-keys` | Compare raw PTY bytes for cursor and editing keys, Tab and Shift+Tab, Ctrl+C, Ctrl+D, Alt+B, Ctrl+arrows, F2, F5, F12 and a UTF-8 paste. Repeat in application cursor mode with bracketed paste enabled |
 | `check-history` | Select and copy the visible top row after Shift+Home, Shift+Down, Shift+End and typing a character, then check the byte reaching the PTY |
 | `check-broadcast` | Compare bytes delivered to two PTYs with bracketed paste enabled, including spaces, repeated sends and a literal key name |
@@ -86,30 +83,19 @@ in the selected guest folder.
 Directory tokens in Taiji reflect the virtual
 launch directory. A live virtual directory needs support from the shell.
 
-## Published packages
+## Dependencies
 
-At the lockfile refresh in `131979b`, the published packages passed the
-type check and portable image build. The Linux native build using only
-published packages stopped at `file-host.h:465`
-because the `ziran/process` bundle at `1ad1cf7634ae3403c762cb43cba128e8b101ba84`
-omits `path-host.h`. Its `zx-package.json` also omits `descriptor-ops.h`,
-`child-host.h` and `child-ops.h`. The native tests use canonical source links
-in `ziran.local.toml`, where the headers exist. The process package needs
-those headers included and a new publication before Terminal can refresh its
-lock and verify a native package-only build.
+The source pin for `ziran/process` includes all four missing Linux provider
+headers. The lockfile also points at `ziran/terminal` in the SDK checkout.
+Neither pin requires a package publication.
 
 ## Gaps
 
-The live PTY uses `ziran/terminal/terminal`. Its `poll()` result exposes a
-title, exit status and optional clipboard text. The session pool is opaque. New session operations need to be exposed by the C implementation and
-the generated `modules/terminal/terminal.d.ts` interface. Window changes need Ziran's desktop host and UI interface.
-
 | Area | Remaining difference or dependency |
 | --- | --- |
-| Child processes | The public Ziran session interface has no foreground job query, signal delivery to a foreground process group, login-shell argument control or transfer of a live PTY to another window. Undo starts a new shell. `--hold` keeps the output, but relaunching the command in the same VT requires session support. |
-| Terminal controls | The session interface needs reset, reset and clear, encoding selection, configurable palette, bell and activity notifications, scroll on output, scrollbar placement and visibility. The standalone engine API does not own the active PTY. |
+| Child processes | Moving a live PTY to a separate window remains unsupported. Undo starts a new shell. |
+| Terminal controls | Character encoding selection remains open. |
 | Search and selection | The session search accepts a literal string and direction. Find ignores case, wraps and advances by row. Multiple matches on one row, regular expressions, case and word options, rich text copy and desktop-wide primary selection need provider support. |
-| Command line | `-e` passes a command string to the configured shell. Xfce parses an argument vector. Kryon accepts `--command=` so Taiji can clear the startup command. Color arguments support `#RRGGBB`. Named colors remain unsupported. |
-| Window behavior | Startup geometry estimates cell size. Runtime decoration and fullscreen changes, minimized startup, display selection, window role and startup notification need host support. Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
-| Input | The X11 Shift+wheel path in `src/zx/ui/view.c` passes a horizontal delta to `zx_ui_scroll_delta` but sends zero for both wheel axes. Ctrl+Shift+wheel zoom is unavailable. |
+| Command line | Kryon accepts `--command=` so Taiji can clear the startup command. Color arguments support `#RRGGBB`. Named colors remain unsupported. |
+| Window behavior | Runtime decoration and fullscreen changes, minimized startup, display selection, window role and startup notification need host support. Drop-down mode lacks a singleton toggle, focus-loss hiding and animation. |
 | Desktop integration | No shared Xfce-style server for routing requests to existing windows. Menu access keys and Shift history keys remain reserved. The checks cover a subset of preferences and VT behavior. The installed Rill check covers the launch, tab and window paths described above. |

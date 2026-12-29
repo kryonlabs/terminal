@@ -15,7 +15,11 @@ import {
   capabilities as terminalCapabilities,
   loadBackdrop,
   setBackdrop,
-  open as terminalOpen,
+  launch as terminalLaunch,
+  reset as terminalReset,
+  relaunch as terminalRelaunch,
+  hasForegroundJob,
+  sendSignal,
   close as terminalClose,
   profile as terminalProfile,
   directory as terminalDirectory,
@@ -71,6 +75,7 @@ interface Tab {
   status: number;
   launch: LaunchTab;
   restoreOffset: number;
+  activity: boolean;
 }
 
 interface ClosedTab {
@@ -112,6 +117,7 @@ let editingPreferences = false;
 const input = signal("");
 const message = signal("");
 const query = signal("");
+const bellUntil = signal(0);
 let matchSession = 0;
 const notice = signal(available ? "" : support.reason);
 const windowArtwork = launch.icon
@@ -164,13 +170,19 @@ function activate(id: number): void {
     previousTab = active.value;
     active.value = id;
   }
+  const index = tabIndex(id);
+  if (index >= 0) tabs.value[index].activity = false;
+  bellUntil.value = 0;
   lastInput = time;
   focus("terminal-pane");
 }
 
 function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
   const config = profile(zoom.value, spec);
-  const id = terminalOpen(pool, spec.shell, spec.cwd, spec.command, config.history);
+  const id = terminalLaunch(pool, spec.shell, spec.cwd, spec.command, config.history, {
+    direct: !env("TAIJI_ROOT") && !!spec.direct,
+    login: !env("TAIJI_ROOT") && value("login_shell") === "true"
+  });
   if (!id) {
     notice.value = "Could not start the terminal session.";
     return 0;
@@ -188,6 +200,7 @@ function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
     readOnly: false,
     hold: spec.hold,
     status: -1,
+    activity: false,
     launch: spec,
     restoreOffset
   });
@@ -230,12 +243,13 @@ function quit(): void {
 }
 
 function requestClose(): boolean {
-  if (tabs.value.length > 1 && value("confirm_close") === "true") {
+  const multiple = tabs.value.length > 1;
+  if ((!multiple && runningJob(active.value)) || (multiple && value("confirm_close") === "true")) {
     // Keep open dialogs and their unsaved edits intact on a window manager request.
     if (!dialog.value) {
       menu.value = "";
       context.value = false;
-      beginDialog("close-window");
+      beginDialog(multiple ? "close-window" : "close-job");
     }
     return false;
   }
@@ -292,6 +306,19 @@ function tabIndex(id: number): number {
     }
   }
   return -1;
+}
+
+function runningJob(id: number): boolean {
+  return !!id && value("confirm_job") === "true" && hasForegroundJob(pool, id);
+}
+
+function requestCloseTab(id: number): void {
+  if (runningJob(id)) {
+    beginDialog("close-job");
+    dialogTab = id;
+  } else {
+    closeTab(id);
+  }
 }
 
 function closeTab(id: number): void {
@@ -507,6 +534,10 @@ function frame(now: number): boolean {
     return true;
   }
   let changed = (canDrop && handleDrop()) || appearanceChanged;
+  if (bellUntil.value && now >= bellUntil.value) {
+    bellUntil.value = 0;
+    changed = true;
+  }
   const checkDirectory = now >= nextDirectoryCheck && !env("TAIJI_ROOT");
   if (checkDirectory) nextDirectoryCheck = now + 500;
   for (let index = 0; index < tabs.value.length; index++) {
@@ -528,6 +559,16 @@ function frame(now: number): boolean {
     if (tab.restoreOffset) {
       terminalScroll(pool, tab.id, tab.restoreOffset, false);
       tab.restoreOffset = 0;
+    }
+    if (state.bell && value("visual_bell") === "true" && tab.id === active.value) {
+      bellUntil.value = now + 180;
+      changed = true;
+    }
+    if (tab.id !== active.value && !tab.activity &&
+        ((state.activity && value("notify_activity") === "true") ||
+         (state.bell && value("visual_bell") === "true"))) {
+      tab.activity = true;
+      changed = true;
     }
     if (state.clipboard !== null) {
       writeClipboard(state.clipboard);
@@ -652,7 +693,7 @@ function beginDialog(id: string): void {
     id === "about" ||
       id === "confirm-paste" ||
       id === "close-others" ||
-      id === "close-window"
+      id === "close-window" || id === "close-job"
       ? "terminal-dialog-close"
       : "terminal-dialog-input"
   );
@@ -789,6 +830,13 @@ function copyInput(text: string): void {
 
 function applySetting(): void {
   const id = dialog.value;
+  if (id === "signal") {
+    const name = trim(input.value).toUpperCase();
+    if (active.value !== dialogTab || readOnly() || !sendSignal(pool, dialogTab, name)) {
+      message.value = "Could not send that signal to the foreground process group.";
+    } else closeDialog();
+    return;
+  }
   if (id === "copy-input") {
     copyInput(input.value);
     return;
@@ -804,6 +852,10 @@ function applySetting(): void {
       lastInput = time;
     }
     closeDialog();
+    return;
+  }
+  if (id === "close-job") {
+    closeCurrentOnly();
     return;
   }
   if (id === "close-window") {
@@ -922,6 +974,10 @@ function profileItems(): MenuItem[] {
     { id: "save-contents", label: "Save Contents…" },
     { id: "rename", label: "Set Title…" },
     { id: "title-color", label: "Set Title Color…" },
+    { id: "reset", label: "Reset" },
+    { id: "reset-clear", label: "Reset and Clear" },
+    { id: "relaunch", label: "Relaunch Command" },
+    { id: "signal", label: "Send Signal…" },
     separator
   ];
   for (let index = 0; index < settings.length; index++) {
@@ -1021,7 +1077,12 @@ function menuItems(id: string, items: MenuItem[]): MenuItem[] {
     const item = items[i];
     const label = item.id === "contents" && value("disable_help_shortcut") === "true" &&
       value("shortcut_contents") === "F1" ? item.label : shortcutLabel(item.id, item.label);
-    if (item.id === "menubar" || item.id === "toolbar" || item.id === "read-only") {
+    if (item.id === "relaunch" || item.id === "signal") {
+      const index = tabIndex(active.value);
+      const disabled = index < 0 || readOnly() ||
+        (item.id === "relaunch" ? tabs.value[index].status < 0 : tabs.value[index].status >= 0);
+      actions.push({ id: item.id, label, disabled });
+    } else if (item.id === "menubar" || item.id === "toolbar" || item.id === "read-only") {
       const checked = item.id === "menubar" ? menubar.value :
         item.id === "toolbar" ? toolbar.value : readOnly();
       actions.push({ id: item.id, label, kind: "checkbox", checked, disabled: item.disabled });
@@ -1060,6 +1121,18 @@ function command(id: string): void {
   if (id.slice(0, 3) === "go-") {
     const target = Number(id.slice(3));
     if (tabIndex(target) >= 0) activate(target);
+    return;
+  }
+  if (id === "reset" || id === "reset-clear") {
+    if (!terminalReset(pool, active.value, id === "reset-clear")) notice.value = "Reset failed.";
+    return;
+  }
+  if (id === "relaunch") {
+    const index = tabIndex(active.value);
+    if (index >= 0 && !readOnly() && tabs.value[index].status >= 0) {
+      if (terminalRelaunch(pool, active.value)) tabs.value[index].status = -1;
+      else notice.value = "Could not relaunch the command.";
+    }
     return;
   }
   if (id === "read-only") {
@@ -1120,7 +1193,7 @@ function command(id: string): void {
     return;
   }
   if (id === "close") {
-    closeTab(active.value);
+    requestCloseTab(active.value);
     return;
   }
   if (id === "menubar") {
@@ -1230,7 +1303,7 @@ function key(event: KeyEvent): boolean {
   }
   if (
     (dialog.value === "confirm-paste" ||
-      dialog.value === "close-window" ||
+      dialog.value === "close-window" || dialog.value === "close-job" ||
       dialog.value === "close-others") &&
     event.ctrlKey &&
     event.key === "Enter"
@@ -1512,6 +1585,8 @@ function settingTitle(entry: Setting | undefined): string {
   if (dialog.value === "contents") return "Terminal Help";
   if (dialog.value === "preferences") return "Terminal Preferences";
   if (dialog.value === "confirm-paste") return "Paste multiple lines?";
+  if (dialog.value === "signal") return "Send Signal";
+  if (dialog.value === "close-job") return "Close running job?";
   if (dialog.value === "close-window") return "Close all tabs?";
   if (dialog.value === "close-others") return "Close other tabs?";
   if (dialog.value === "copy-input") return "Copy Input to All Tabs";
@@ -1596,6 +1671,8 @@ function terminalDialog() {
               {pendingPaste.length > 200 ? "…" : ""}
             </p>
           </div>
+        ) : dialog.value === "close-job" ? (
+          <p>Closing this tab will stop its foreground job. Press Ctrl+Enter to close it.</p>
         ) : dialog.value === "close-window" ? (
           <p>
             Closing this window will stop processes in all {tabs.value.length} tabs.
@@ -1606,7 +1683,7 @@ function terminalDialog() {
         ) : (
           <div className="mui-form-control">
             <label for="terminal-dialog-input">
-              {dialog.value === "copy-input"
+              {dialog.value === "signal" ? "Foreground group signal (HUP, INT, QUIT, KILL, TERM, STOP or CONT)" : dialog.value === "copy-input"
                 ? "Send to writable tabs without a newline"
                 : dialog.value === "save-contents"
                   ? "New file path in the current namespace"
@@ -1691,7 +1768,8 @@ function terminalDialog() {
         >
           {dialog.value === "close-window"
             ? "Close Window"
-            : dialog.value === "copy-input"
+            : dialog.value === "close-job" ? "Close Tab"
+            : dialog.value === "copy-input" || dialog.value === "signal"
               ? "Send"
               : dialog.value === "confirm-paste"
                 ? "Paste"
@@ -1892,7 +1970,7 @@ export default (
                 pointerMiddle={true}
                 onPointerDown={(event: PointerEvent) => {
                   if (event.button === 1 && value("middle_click_closes_tab") === "true") {
-                    closeTab(tab.id);
+                    requestCloseTab(tab.id);
                   } else if (event.button === 0) {
                     activate(tab.id);
                     if (tabClick === tab.id && time - tabClickTime < 400) {
@@ -1910,7 +1988,7 @@ export default (
                 onPointerUp={endTabDrag}
                 onPointerCancel={endTabDrag}
               >
-                {title(tab)}
+                {tab.activity ? "● " : ""}{title(tab)}
                 {tab.readOnly ? " [Read-Only]" : ""}
               </button>
               <button
@@ -1918,7 +1996,7 @@ export default (
                 className="terminal-tab-close"
                 aria-label={`Close ${title(tab)}`}
                 onClick={() => {
-                  closeTab(tab.id);
+                  requestCloseTab(tab.id);
                 }}
               >
                 ×
@@ -1938,6 +2016,7 @@ export default (
         </div>
         {terminalOutput}
       </div>
+      <p className="terminal-notice" when={bellUntil.value > 0}>Bell</p>
       <p className="terminal-notice" when={notice.value !== ""} role="status">
         {notice.value}
       </p>

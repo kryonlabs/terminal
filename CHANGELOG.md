@@ -1,7 +1,9 @@
 # Unreleased
 
 - Zoom the terminal with Ctrl+Shift and the mouse wheel.
-
+- Parse quoted command arguments directly, run login shells and relaunch held commands.
+- Confirm closing running jobs, send signals and reset the screen without ending the session.
+- Size the grid from font metrics and configure the palette, scrollbar, activity markers, visual bell and scrolling on output.
 - Select the last or requested startup tab and honor per-tab titles, colors, default folders, font and zoom options.
 - Pick tabs by name, set title colors and use folder, shell title and session number tokens.
 - Move and rename tabs, reopen them in place, and keep focus when restoring a background tab.

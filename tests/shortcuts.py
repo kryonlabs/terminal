@@ -77,7 +77,7 @@ def run(first):
                 keys('Return', 'Return', 'Delete', 'Return', 'Escape')
                 assert config.read_text() == 'shortcut_new=Ctrl+Shift+T\n', config.read_text()
                 check_tab(win, 'ctrl+shift+t')
-            keys('ctrl+shift+q')
+            keys('ctrl+shift+q', 'ctrl+Return')
             assert app.wait(timeout=4) == 0
         finally:
             if app.poll() is None:

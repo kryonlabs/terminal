@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as home:
                       ZX_NAMESPACE_ROOT=home, SHELL='/bin/sh')
     output = Path(home) / 'input'
     with sp.Popen(['build/terminal', '-T', 'Input', '--working-directory', home,
-                   '-e', 'cat > input']) as app:
+                   '-x', 'sh', '-c', 'cat > input']) as app:
         try:
             win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
                                    '--onlyvisible', '--name', '^Input$'], text=True).split()[0]
