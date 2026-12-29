@@ -439,7 +439,7 @@ export function profile(
 export function defaultTab(cwd: string): LaunchTab {
   return {
     shell: env("TAIJI_ROOT") ? env("SHELL") || value("shell") : value("shell"),
-    cwd: env("TAIJI_ROOT") ? "" : cwd || value("working_directory"),
+    cwd: cwd || (env("TAIJI_ROOT") ? env("TAIJI_DIRECTORY") || "" : value("working_directory")),
     command: env("TAIJI_ROOT") ? "" : value("command"),
     title: "",
     hold: false

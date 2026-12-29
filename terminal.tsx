@@ -149,6 +149,43 @@ let canDrop = false;
 let pointerInside = false;
 let closing = false;
 
+const guest = !!env("TAIJI_ROOT");
+let guestListener: ((folders: string[], active: number) => void) | null = null;
+let guestRestore: LaunchTab[] = [];
+let guestActive = 0;
+let guestDirty = false;
+
+// The hosted window owns persistence. Publish a complete, ordered snapshot
+// after a frame so opening or restoring several tabs is a single change.
+export function onGuestTabsChanged(listener: (folders: string[], active: number) => void): void {
+  if (!guest) return;
+  guestListener = listener;
+  guestDirty = true;
+}
+
+export function restoreGuestTabs(folders: string[], active: number): void {
+  if (!guest || initialized || !folders.length) return;
+  if (folders.length > 64 || active < 0 || active >= folders.length || active !== Math.floor(active))
+    throw new Error("Invalid guest tab selection.");
+  const restored: LaunchTab[] = [];
+  for (let index = 0; index < folders.length; index++) {
+    if (folders[index].charAt(0) !== "/") throw new Error("Expected an absolute guest folder.");
+    restored.push(defaultTab(folders[index]));
+  }
+  guestRestore = restored;
+  guestActive = active;
+}
+
+function publishGuestTabs(): void {
+  if (!guestListener || !guestDirty || !tabs.value.length) return;
+  const folders: string[] = [];
+  for (let index = 0; index < tabs.value.length; index++) {
+    folders.push(tabs.value[index].titleDirectory);
+  }
+  guestDirty = false;
+  guestListener(folders, tabIndex(active.value));
+}
+
 function launchWindow(args: string[]): void {
   const entry = launchWords()[0];
   const words: string[] = ["/proc/self/exe"];
@@ -169,6 +206,7 @@ function activate(id: number): void {
   if (active.value !== id) {
     previousTab = active.value;
     active.value = id;
+    guestDirty = true;
   }
   const index = tabIndex(id);
   if (index >= 0) tabs.value[index].activity = false;
@@ -196,7 +234,7 @@ function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
     id,
     title: "",
     manualTitle: spec.title,
-    titleDirectory: env("TAIJI_ROOT") ? (env("TAIJI_DIRECTORY") ?? "") : spec.cwd,
+    titleDirectory: spec.cwd,
     readOnly: false,
     hold: spec.hold,
     status: -1,
@@ -204,16 +242,23 @@ function add(spec: LaunchTab, restoreOffset = 0, select = true): number {
     launch: spec,
     restoreOffset
   });
+  guestDirty = true;
   if (select) activate(id);
   return id;
 }
 
 function sessionEnabled(): boolean {
-  return launch.sessionEligible && value("restore_session") === "true";
+  return !guestListener && !guestRestore.length && launch.sessionEligible && value("restore_session") === "true";
 }
 
 function shutdown(): void {
   closing = true;
+  if (guestListener) {
+    for (let index = 0; index < tabs.value.length; index++) {
+      refreshDirectory(tabs.value[index]);
+    }
+    publishGuestTabs();
+  }
   if (sessionEnabled() && tabs.value.length) {
     const records: SavedTab[] = [];
     for (let index = 0; index < tabs.value.length; index++) {
@@ -350,6 +395,7 @@ function closeTab(id: number): void {
     }
   }
   tabs.value = remaining;
+  guestDirty = true;
   if (!remaining.length) {
     forgetRestoredTabs();
     quit();
@@ -417,6 +463,7 @@ function reorder(from: number, to: number): void {
       reordered.push(list[source]);
     }
     tabs.value = reordered;
+    guestDirty = true;
   }
 }
 
@@ -425,7 +472,8 @@ function endTabDrag(): void {
 }
 
 function titlePattern(tab: Tab): string {
-  return tab.manualTitle || tab.launch.initialTitle || value("initial_title");
+  const hostedTitle = guestListener && launch.tabs.length ? launch.tabs[0].title : "";
+  return tab.manualTitle || tab.launch.initialTitle || hostedTitle || value("initial_title");
 }
 
 function expandTitle(tab: Tab, pattern: string): string {
@@ -481,6 +529,14 @@ function readOnly(): boolean {
   return index >= 0 && tabs.value[index].readOnly;
 }
 
+function refreshDirectory(tab: Tab): boolean {
+  const path = terminalDirectory(pool, tab.id);
+  if (!path || path === tab.titleDirectory) return false;
+  tab.titleDirectory = path;
+  guestDirty = true;
+  return true;
+}
+
 function frame(now: number): boolean {
   const appearanceChanged = appearance.frame(now);
   time = now;
@@ -512,7 +568,12 @@ function frame(now: number): boolean {
     }
     setBackdrop(pool, backdrop, Number(value("background_opacity")));
     let activeId = 0;
-    if (sessionEnabled()) {
+    if (guestRestore.length) {
+      for (let index = 0; index < guestRestore.length; index++) {
+        const id = add(guestRestore[index]);
+        if (index === guestActive) activeId = id;
+      }
+    } else if (sessionEnabled()) {
       const restored = loadTabs();
       for (let index = 0; index < restored.tabs.length; index++) {
         const spec = restored.tabs[index];
@@ -522,7 +583,7 @@ function frame(now: number): boolean {
         }
       }
     }
-    if (!tabs.value.length) {
+    if (!tabs.value.length && !guestRestore.length) {
       for (let index = 0; index < launch.tabs.length; index++) {
         const id = add(launch.tabs[index]);
         if (index === launch.activeTab) activeId = id;
@@ -530,6 +591,7 @@ function frame(now: number): boolean {
     }
     if (tabs.value.length) {
       activate(activeId || active.value);
+      publishGuestTabs();
     }
     return true;
   }
@@ -538,8 +600,8 @@ function frame(now: number): boolean {
     bellUntil.value = 0;
     changed = true;
   }
-  const checkDirectory = now >= nextDirectoryCheck && !env("TAIJI_ROOT");
-  if (checkDirectory) nextDirectoryCheck = now + 500;
+  const checkDirectory = now >= nextDirectoryCheck;
+  if (checkDirectory) nextDirectoryCheck = now + (guest ? 100 : 500);
   for (let index = 0; index < tabs.value.length; index++) {
     const tab = tabs.value[index];
     const state = terminalPoll(pool, tab.id);
@@ -548,12 +610,8 @@ function frame(now: number): boolean {
     }
     if (checkDirectory) {
       const pattern = titlePattern(tab);
-      if (pattern.indexOf("%d") >= 0 || pattern.indexOf("%D") >= 0) {
-        const path = terminalDirectory(pool, tab.id);
-        if (path && path !== tab.titleDirectory) {
-          tab.titleDirectory = path;
-          changed = true;
-        }
+      if (guest || pattern.indexOf("%d") >= 0 || pattern.indexOf("%D") >= 0) {
+        if (refreshDirectory(tab)) changed = true;
       }
     }
     if (tab.restoreOffset) {
@@ -582,6 +640,7 @@ function frame(now: number): boolean {
       changed = true;
     }
   }
+  publishGuestTabs();
   return changed;
 }
 
@@ -1141,11 +1200,7 @@ function command(id: string): void {
     return;
   }
   if (id === "window" || id === "folder") {
-    const path = env("TAIJI_ROOT")
-      ? env("TAIJI_DIRECTORY") || "/home"
-      : active.value
-        ? terminalDirectory(pool, active.value)
-        : "";
+    const path = active.value ? terminalDirectory(pool, active.value) : "";
     if (!path) {
       notice.value = "Could not locate the current directory.";
       return;

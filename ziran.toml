@@ -11,7 +11,7 @@ ui = true
 "ziran/mui" = "latest"
 "ziran/namespace" = "latest"
 "ziran/process" = "bcde89118bf2e0353e8bcc98dc976e01529b1462"
-"ziran/terminal" = "ef953ff3f35f8426a468e5d128ea22118840ad67"
+"ziran/terminal" = "b7bfde41c3f2a145c5424e2e63fdf67f707872a7"
 "ziran/text" = "latest"
 "ziran/ui" = "latest"
 

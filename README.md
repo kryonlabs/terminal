@@ -78,7 +78,7 @@ Ctrl+Shift+Q saves the tabs and their working directories in
 `$XDG_STATE_HOME/terminal/session` or `~/.local/state/terminal/session`.
 Closing the last restored tab individually clears that session. Desktop
 sessions and each Taiji root keep separate tab lists and active selections.
-Restored Taiji tabs take their shell and virtual directory from the current
+Restored Taiji tabs keep their own live guest folders and take the shell from the current
 launcher. They ignore saved desktop commands and host working directories.
 
 With several tabs open, **Close Window** and Ctrl+Shift+Q ask before closing.

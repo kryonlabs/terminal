@@ -80,8 +80,16 @@ Down returned to the second tab. Ctrl+Shift+N opened a new focused Terminal
 window. Commands in both tabs and the new window wrote their expected files
 in the selected guest folder.
 
-Directory tokens in Taiji reflect the virtual
-launch directory. A live virtual directory needs support from the shell.
+The Taiji shell reports folder changes on its own `TAIJI_DIRECTORY_FD`
+socket. The title, new tabs, new windows and reopened tabs use this guest
+path. `onGuestTabsChanged` publishes the ordered folders and zero-based
+active index to the host. `restoreGuestTabs` accepts that state before the
+first frame. A hosted window with a listener leaves persistence to Taiji.
+
+The isolated installed Rill `tests/restore` check verified that a new tab
+inherited the selected guest folder. After logging back in, each restored
+Terminal tab wrote its proof file in its own folder. `check-restore` also
+verified separate `/bin` and `/usr` tabs alongside a desktop session.
 
 ## Dependencies
 

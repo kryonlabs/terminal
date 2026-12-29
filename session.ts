@@ -39,7 +39,7 @@ export function loadTabs(): { tabs: SavedTab[]; active: number } {
     }
     const offset = Number(fields[6]);
     tabs.push({
-      cwd: root ? "" : decode(fields[1]) || defaults.cwd,
+      cwd: decode(fields[1]) || defaults.cwd,
       shell: root ? defaults.shell : decode(fields[2]) || defaults.shell,
       title: fields[4] === "1" ? decode(fields[3]) : "",
       titleColor: fields.length === 8 && color(fields[7]) >= 0 ? fields[7] : "",
@@ -72,9 +72,9 @@ export function saveTabs(tabs: SavedTab[], active: number): boolean {
   text += `${prefix}active=${active}\n`;
   for (let index = 0; index < tabs.length; index++) {
     const { cwd, shell, title, titleColor, command, offset } = tabs[index];
-    // Taiji supplies its shell and virtual directory at launch. Do not turn
-    // a host process directory into a path inside the virtual root.
-    const location = root ? "\t" : `${encode(cwd)}\t${encode(shell)}`;
+    // The guest provider reports namespace paths. The shell always comes
+    // from the current Taiji launcher, never from a stored host command.
+    const location = `${encode(cwd)}\t${root ? "" : encode(shell)}`;
     const tint = titleColor ? `\t${titleColor}` : "";
     text += `${prefix}tab\t${location}\t${encode(title)}\t${title ? 1 : 0}\t`;
     text += `${root ? "" : encode(command)}\t${offset}${tint}\n`;

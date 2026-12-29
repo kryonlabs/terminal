@@ -27,14 +27,25 @@ def launch(rooted, expected, count, first=False):
             time.sleep(.5)
             children = Path(f'/proc/{app.pid}/task/{app.pid}/children').read_text().split()
             assert len(children) == count, children
+            folders = []
             for pid in children:
                 assert os.path.samefile(f'/proc/{pid}/exe', env['SHELL'])
                 if rooted:
                     values = Path(f'/proc/{pid}/environ').read_bytes().split(b'\0')
                     assert ('TAIJI_ROOT=' + root).encode() in values
-                    assert b'TAIJI_DIRECTORY=/home' in values
+                    folders.append(next(v.split(b'=', 1)[1] for v in values
+                                        if v.startswith(b'TAIJI_DIRECTORY=')))
+            if rooted:
+                assert folders == ([b'/home'] if first else [b'/bin', b'/usr']), folders
             if first:
-                keys('ctrl+shift+t', 'ctrl+shift+s', 't', 'w', 'o', 'Return')
+                sp.check_call(['xdotool', 'type', 'cd /bin'])
+                keys('Return', 'ctrl+shift+t')
+                children = Path(f'/proc/{app.pid}/task/{app.pid}/children').read_text().split()
+                assert len(children) == 2, children
+                values = Path(f'/proc/{children[-1]}/environ').read_bytes().split(b'\0')
+                assert b'TAIJI_DIRECTORY=/bin' in values
+                sp.check_call(['xdotool', 'type', 'cd /usr'])
+                keys('Return', 'ctrl+shift+s', 't', 'w', 'o', 'Return')
                 assert sp.check_output(['xdotool', 'getwindowname', win], text=True).strip() == 'two'
             keys('ctrl+shift+q')
             if first or count > 1:
@@ -59,7 +70,9 @@ with tempfile.TemporaryDirectory() as home:
     saved = state.read_text()
     assert desktop in saved and other in saved, saved
     assert saved.count('taiji\t' + root + '\ttab\t') == 2
+    assert 'taiji\t' + root + '\ttab\t/bin\t\t' in saved, saved
+    assert 'taiji\t' + root + '\ttab\t/usr\t\t' in saved, saved
     launch(False, 'Desktop', 1)
     launch(True, 'two', 2)
     assert other in state.read_text()
-    print('Desktop and Taiji restore kept separate shells, tab selections and roots')
+    print('Desktop and Taiji restore kept separate shells, live guest folders, tab selections and roots')

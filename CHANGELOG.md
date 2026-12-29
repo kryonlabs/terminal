@@ -1,5 +1,6 @@
 # Unreleased
 
+- Track each Taiji shell’s guest folder and preserve it when opening or restoring tabs.
 - Zoom the terminal with Ctrl+Shift and the mouse wheel.
 - Parse quoted command arguments directly, run login shells and relaunch held commands.
 - Confirm closing running jobs, send signals and reset the screen without ending the session.
