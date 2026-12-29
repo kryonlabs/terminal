@@ -1,0 +1,98 @@
+"""Remap a shortcut, check the PTY, then clear and restore it on relaunch."""
+import os
+from pathlib import Path
+import subprocess as sp
+import tempfile
+import time
+
+
+def keys(*names):
+    for name in names:
+        sp.check_call(['xdotool', 'key', '--delay', '35', name])
+        time.sleep(.15)
+
+
+def edit():
+    keys('alt+e', 'End', 'Return')
+    sp.check_call(['xdotool', 'type', '--delay', '30', 'shortcut for new tab'])
+    keys('Return')
+
+
+def check_tab(win, shortcut):
+    keys(shortcut)
+    assert title(win) == 'Terminal', (title(win), config.read_text(), data.read_bytes())
+    keys('ctrl+shift+w')
+    assert title(win) == 'Keys'
+
+
+def title(win):
+    return sp.check_output(['xdotool', 'getwindowname', win], text=True).strip()
+
+
+def reference():
+    with sp.Popen(['xfce4-terminal', '--disable-server', '-T', 'Reference',
+                   '--working-directory', home, '-x', 'sh', '-c',
+                   'stty raw -echo; cat >bytes']) as app:
+        try:
+            win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
+                                   '--onlyvisible', '--name', '^Reference$'], text=True).split()[0]
+            sp.check_call(['xdotool', 'windowfocus', '--sync', win])
+            time.sleep(.45)
+            keys('ctrl+shift+y', 'ctrl+i', 'ctrl+j', 'ctrl+m', 'ctrl+alt+y')
+            assert data.read_bytes() == controls, data.read_bytes()
+            print('Xfce control keys', controls, flush=True)
+        finally:
+            app.terminate()
+            app.wait(timeout=3)
+
+
+def run(first):
+    with sp.Popen(['build/terminal', '--hide-menubar', '-T', 'Keys',
+                   '--working-directory', home, '-x', 'sh', '-c',
+                   'stty raw -echo; cat >bytes']) as app:
+        try:
+            win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
+                                   '--onlyvisible', '--name', '^Keys$'], text=True).split()[0]
+            sp.check_call(['xdotool', 'windowfocus', '--sync', win])
+            time.sleep(.45)
+            if first:
+                edit()
+                keys('ctrl+shift+w', 'Return')
+                assert config.read_text() == '', config.read_text()
+                keys('ctrl+shift+y', 'Return', 'Escape')
+                assert config.read_text() == 'shortcut_new=Ctrl+Shift+Y\n', config.read_text()
+                keys('ctrl+shift+t')
+                assert data.read_bytes() == b'\x14', data.read_bytes()
+                check_tab(win, 'ctrl+shift+y')
+                assert data.read_bytes() == b'\x14', data.read_bytes()
+            else:
+                check_tab(win, 'ctrl+shift+y')
+                edit()
+                keys('BackSpace', 'Return', 'Escape')
+                assert config.read_text() == 'shortcut_new=\n', config.read_text()
+                keys('ctrl+shift+y', 'ctrl+i', 'ctrl+j', 'ctrl+m', 'ctrl+alt+y', 'ctrl+shift+t')
+                assert data.read_bytes() == controls + b'\x14', data.read_bytes()
+                edit()
+                keys('Delete', 'Return', 'Escape')
+                assert config.read_text() == 'shortcut_new=Ctrl+Shift+T\n', config.read_text()
+                check_tab(win, 'ctrl+shift+t')
+            keys('ctrl+shift+q')
+            assert app.wait(timeout=4) == 0
+        finally:
+            if app.poll() is None:
+                app.terminate()
+                app.wait(timeout=3)
+
+
+with tempfile.TemporaryDirectory() as home:
+    os.environ.update(HOME=home, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home,
+                      ZX_NAMESPACE_ROOT=home, SHELL='/bin/sh')
+    config = Path(home, 'terminal/config')
+    config.parent.mkdir()
+    config.touch()
+    data = Path(home, 'bytes')
+    controls = b'\x19\t\n\r\x1b\x19'
+    reference()
+    run(True)
+    run(False)
+    print('Conflicts rejected, new shortcut persisted, clear and reset restored shell input')

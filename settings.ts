@@ -1,3 +1,4 @@
+import { shortcuts, validStroke } from "./shortcuts";
 import { information } from "./options";
 import { trim } from "ziran/text/ascii";
 import { readConfig, writeConfig } from "ziran/terminal/terminal";
@@ -8,6 +9,7 @@ export interface Setting {
   label: string;
   initial: string;
   hint?: string;
+  action?: string;
 }
 
 export const settings: Setting[] = [
@@ -136,6 +138,8 @@ export const settings: Setting[] = [
   },
   { key: "disable_help_shortcut", label: "Disable F1 help shortcut", initial: "false" }
 ];
+
+for (let i = 0; i < shortcuts.length; i++) settings.push(shortcuts[i]);
 
 export interface LaunchTab {
   shell: string;
@@ -318,6 +322,7 @@ export function color(text: string): number {
 }
 
 export function validate(entry: Setting, text: string): boolean {
+  if (entry.action) return validStroke(text);
   if (entry.initial.charAt(0) === "#") {
     return color(text) >= 0;
   }

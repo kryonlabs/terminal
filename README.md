@@ -109,6 +109,13 @@ the Terminal menu, typing in the terminal hides the pointer until it moves or a
 button is pressed. Closing the window saves the session as Ctrl+Shift+Q does
 and stops every tab's shell before Terminal exits.
 
+In **Edit → Preferences**, search for `Shortcut for` and choose an action.
+Press the new key combination and Enter. Backspace clears the assignment
+and Delete restores its default. A shortcut already in use must be cleared
+before assigning it to another action. The menus show the current bindings.
+F1, F10, menu mnemonics, Alt+1 through Alt+9 and Shift history keys are
+reserved. The table shows the defaults.
+
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open or close a tab |
@@ -160,7 +167,16 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-dropdown check-mouse check-drop check-contents check-windows check-taiji check-restore`.
+From this directory, run the checks in sequence.
+
+```sh
+make check all
+make compare check-input check-broadcast check-history check-options \
+  check-preferences check-close check-tabs check-appearance check-dropdown \
+  check-mouse check-shortcuts check-drop check-contents check-windows \
+  check-taiji check-restore
+```
+
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, dbus-run-session, Python Xlib and GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment

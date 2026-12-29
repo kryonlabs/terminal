@@ -55,6 +55,7 @@ import {
 import type { LaunchTab, Setting } from "./settings";
 import { forgetRestoredTabs, loadTabs, saveTabs } from "./session";
 import type { SavedTab } from "./session";
+import { binding, bindShortcuts, shortcutLabel, stroke, validStroke } from "./shortcuts";
 import { saveContents } from "./contents";
 import "./terminal.css";
 
@@ -81,6 +82,7 @@ interface MenuItem {
 
 const appearance = systemTheme();
 const launch = launchOptions();
+bindShortcuts(value);
 const support = terminalCapabilities();
 const available = support.pty && support.drawing;
 const pool = terminalCreate();
@@ -591,6 +593,21 @@ function preferenceText(entry: Setting): string {
   return text || "None";
 }
 
+function captureShortcut(event: KeyEvent, entry: Setting): boolean {
+  const name = event.key;
+  if (name === "Escape") return false;
+  message.value = "";
+  if (!mods(event) && name === "Enter") applySetting();
+  else if (!mods(event) && name === "Backspace") input.value = "";
+  else if (!mods(event) && name === "Delete") input.value = entry.initial;
+  else if (name !== "Control" && name !== "Shift" && name !== "Alt") {
+    const text = stroke(event);
+    if (validStroke(text)) input.value = text;
+    else message.value = "Choose an unreserved shortcut with Ctrl, Alt or a function key.";
+  }
+  return true;
+}
+
 function beginDialog(id: string): void {
   const setting = findSetting(id);
   input.value = id === "find" ? query.value : setting ? value(setting.key) : "";
@@ -795,6 +812,19 @@ function applySetting(): void {
     message.value = entry.hint ?? "Enter a valid value.";
     return;
   }
+  if (entry.action) {
+    const conflict = binding(text);
+    if (conflict && conflict.key !== id) {
+      message.value = `${conflict.label} already uses ${text}.`;
+    } else if (!save(id, text)) {
+      message.value = "Could not write the Terminal configuration.";
+    } else {
+      bindShortcuts(value);
+      revision.value++;
+      closeDialog();
+    }
+    return;
+  }
   if (id === "background_image" || id === "background_opacity") {
     let next = backdrop;
     if (id === "background_image") {
@@ -831,12 +861,12 @@ function applySetting(): void {
   closeDialog();
 }
 
-const newTab: MenuItem = { id: "new", label: "New Tab    Ctrl+Shift+T" };
-const close: MenuItem = { id: "close", label: "Close Tab    Ctrl+Shift+W" };
-const copyItem: MenuItem = { id: "copy", label: "Copy    Ctrl+Shift+C" };
-const pasteItem: MenuItem = { id: "paste", label: "Paste    Ctrl+Shift+V" };
-const selectAll: MenuItem = { id: "select-all", label: "Select All    Ctrl+Shift+A" };
-const find: MenuItem = { id: "find", label: "Find    Ctrl+Shift+F" };
+const newTab: MenuItem = { id: "new", label: "New Tab" };
+const close: MenuItem = { id: "close", label: "Close Tab" };
+const copyItem: MenuItem = { id: "copy", label: "Copy" };
+const pasteItem: MenuItem = { id: "paste", label: "Paste" };
+const selectAll: MenuItem = { id: "select-all", label: "Select All" };
+const find: MenuItem = { id: "find", label: "Find" };
 const preferences: MenuItem = { id: "preferences", label: "Preferences…" };
 const separator: MenuItem = { id: "separator", label: "", kind: "separator" };
 
@@ -844,12 +874,13 @@ function profileItems(): MenuItem[] {
   const items: MenuItem[] = [
     { id: "read-only", label: "Toggle Read-Only" },
     { id: "save-contents", label: "Save Contents…" },
-    { id: "rename", label: "Set Title…    Ctrl+Shift+S" },
+    { id: "rename", label: "Set Title…" },
     { id: "title-color", label: "Set Title Color…" },
     separator
   ];
   for (let index = 0; index < settings.length; index++) {
     const entry = settings[index];
+    if (entry.action) continue;
     items.push({ id: entry.key, label: `${entry.label}…` });
   }
   return items;
@@ -861,12 +892,12 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
     label: "File",
     items: [
       newTab,
-      { id: "window", label: "New Window    Ctrl+Shift+N" },
+      { id: "window", label: "New Window" },
       { id: "folder", label: "Open File Manager Here" },
-      { id: "undo", label: "Undo Close Tab    Ctrl+Shift+D" },
+      { id: "undo", label: "Undo Close Tab" },
       close,
       separator,
-      { id: "quit", label: "Close Window    Ctrl+Shift+Q" }
+      { id: "quit", label: "Close Window" }
     ]
   },
   {
@@ -880,8 +911,8 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       { id: "primary", label: "Paste Primary Selection" },
       separator,
       find,
-      { id: "next-match", label: "Find Next    Ctrl+Shift+G" },
-      { id: "previous-match", label: "Find Previous    Ctrl+Shift+B" },
+      { id: "next-match", label: "Find Next" },
+      { id: "previous-match", label: "Find Previous" },
       separator,
       preferences
     ]
@@ -891,11 +922,11 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
     label: "View",
     items: [
       { id: "toolbar", label: "Toggle Toolbar" },
-      { id: "menubar", label: "Toggle Menubar    Ctrl+Shift+M" },
+      { id: "menubar", label: "Toggle Menubar" },
       separator,
-      { id: "zoom-in", label: "Zoom In    Ctrl++" },
-      { id: "zoom-out", label: "Zoom Out    Ctrl+-" },
-      { id: "zoom-reset", label: "Normal Size    Ctrl+0" }
+      { id: "zoom-in", label: "Zoom In" },
+      { id: "zoom-out", label: "Zoom Out" },
+      { id: "zoom-reset", label: "Normal Size" }
     ]
   },
   {
@@ -911,11 +942,11 @@ const groups: { id: string; label: string; items: MenuItem[] }[] = [
       close,
       separator,
       { id: "close-others", label: "Close Other Tabs…" },
-      { id: "left", label: "Move Tab Left    Ctrl+Shift+PgUp" },
-      { id: "right", label: "Move Tab Right    Ctrl+Shift+PgDn" },
+      { id: "left", label: "Move Tab Left" },
+      { id: "right", label: "Move Tab Right" },
       { id: "last", label: "Last Active Tab" },
-      { id: "next-tab", label: "Next Tab    Ctrl+Tab" },
-      { id: "previous-tab", label: "Previous Tab    Ctrl+Shift+Tab" }
+      { id: "next-tab", label: "Next Tab" },
+      { id: "previous-tab", label: "Previous Tab" }
     ]
   },
   { id: "help", label: "Help", items: [{ id: "about", label: "About Terminal" }] }
@@ -928,6 +959,16 @@ if (!available) {
       item.disabled = item.id !== "quit" && item.id !== "about";
     }
   }
+}
+
+function menuItems(id: string, items: MenuItem[]): MenuItem[] {
+  const actions: MenuItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const label = shortcutLabel(item.id, item.label);
+    actions.push(label === item.label ? item : { id: item.id, label, disabled: item.disabled });
+  }
+  return id === "tabs" ? tabItems(actions) : actions;
 }
 
 function tabItems(actions: MenuItem[]): MenuItem[] {
@@ -1129,50 +1170,12 @@ function key(event: KeyEvent): boolean {
     return false;
   }
   const name = lowerAscii(event.key);
-  let action = "";
-  if (event.ctrlKey && event.shiftKey && !event.altKey) {
-    const shortcuts: Record<string, string> = {
-      t: "new",
-      n: "window",
-      d: "undo",
-      s: "rename",
-      insert: "paste",
-      m: "menubar",
-      w: "close",
-      q: "quit",
-      c: "copy",
-      v: "paste",
-      a: "select-all",
-      f: "find",
-      g: "next-match",
-      b: "previous-match"
-    };
-    action = shortcuts[name] ?? "";
-  }
-  if (event.ctrlKey && !event.altKey) {
-    if (event.shiftKey && (name === "pageup" || name === "pagedown")) {
-      action = name === "pageup" ? "left" : "right";
-    } else if (name === "tab" || name === "pageup" || name === "pagedown") {
-      action =
-        name === "pageup" || (name === "tab" && event.shiftKey)
-          ? "previous-tab"
-          : "next-tab";
-    } else if (name === "+" || name === "=") {
-      action = "zoom-in";
-    } else if (name === "-") {
-      action = "zoom-out";
-    } else if (name === "0") {
-      action = "zoom-reset";
-    } else if (name === "insert" && !event.shiftKey) {
-      action = "copy";
+  if (event.ctrlKey || event.altKey || event.shiftKey || event.key.length > 1) {
+    const shortcut = binding(stroke(event));
+    if (shortcut) {
+      command(shortcut.action);
+      return true;
     }
-  }
-  if (name === "insert" && event.shiftKey && !event.ctrlKey && !event.altKey) {
-    action = "paste";
-  }
-  if (action) {
-    command(action);
-    return true;
   }
   if (event.altKey && !event.ctrlKey && !event.shiftKey) {
     const number = "123456789".indexOf(name);
@@ -1244,11 +1247,15 @@ function key(event: KeyEvent): boolean {
     value("scroll_on_keystroke") === "false"
       ? terminalScrollOffset(pool, active.value)
       : 0;
+  // Xfce sends ASCII control letters, including Ctrl+I/J/M and unbound
+  // Ctrl+Shift shortcuts. A remaining Alt modifier adds the escape prefix.
+  const code = name.length === 1 ? name.charCodeAt(0) : 0;
+  const control = event.ctrlKey && code >= 97 && code <= 122;
   const changed = terminalKey(
     pool,
     active.value,
-    event.key,
-    mods(event),
+    control ? String.fromCharCode(code - 96) : event.key,
+    control ? (event.altKey ? 2 : 0) : mods(event),
     choice === "control-h"
       ? 1
       : choice === "ascii-delete"
@@ -1526,15 +1533,19 @@ function terminalDialog() {
                           ? entry.label
                           : "Value"}
             </label>
+            {entry && entry.action ? (
+              <p>Press a shortcut, then Enter. Backspace clears it. Delete restores the default.</p>
+            ) : null}
             <input
               id="terminal-dialog-input"
               value={input.value}
-              placeholder={entry ? (entry.hint ?? "") : ""}
+              placeholder={entry && entry.action ? "None" : entry ? (entry.hint ?? "") : ""}
               onInput={(text: string) => {
                 input.value = text;
                 message.value = "";
               }}
               onKeyDown={(event: KeyEvent) => {
+                if (entry && entry.action) return captureShortcut(event, entry);
                 if (event.key === "Enter") {
                   applySetting();
                   return true;
@@ -1590,7 +1601,7 @@ function terminalDialog() {
 }
 
 const tabContextItems: MenuItem[] = [
-  { id: "rename", label: "Set Title…    Ctrl+Shift+S" },
+  { id: "rename", label: "Set Title…" },
   { id: "title-color", label: "Set Title Color…" },
   { id: "left", label: "Move Tab Left" },
   { id: "right", label: "Move Tab Right" },
@@ -1610,7 +1621,7 @@ const contextItems: MenuItem[] = [
   selectAll,
   find,
   preferences,
-  { id: "menubar", label: "Toggle Menubar    Ctrl+Shift+M" },
+  { id: "menubar", label: "Toggle Menubar" },
   newTab
 ];
 
@@ -1692,7 +1703,7 @@ export default (
           <Menu
             id={`terminal-menu-${group.id}`}
             label={() => group.label}
-            items={() => (group.id === "tabs" ? tabItems(group.items) : group.items)}
+            items={() => menuItems(group.id, group.items)}
             open={() => menu.value === group.id}
             onOpenChange={(open: boolean) => {
               if (open || menu.value === group.id) {
@@ -1830,7 +1841,7 @@ export default (
                 command(item.id);
               }}
             >
-              {item.label}
+              {shortcutLabel(item.id, item.label)}
             </button>
           ))}
         </div>
