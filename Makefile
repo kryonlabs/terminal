@@ -60,3 +60,7 @@ check-close:
 .PHONY: check-tabs
 check-tabs:
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/tabs.py
+
+.PHONY: check-appearance
+check-appearance:
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a python3 tests/appearance.py

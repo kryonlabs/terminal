@@ -122,7 +122,11 @@ and stops every tab's shell before Terminal exits.
 ## Launching windows and tabs
 
 `--help`, `--version` and `--color-table` print to standard output and exit.
-Use `--class NAME` to set the X11 window class.
+Use `--class NAME` to set the X11 window class. `-I` or `--icon` accepts a
+system icon name or an absolute image path within the current namespace.
+`--geometry 80x24+37+53` requests 80 columns and 24 rows at the given offset.
+Negative offsets measure from the right and bottom of the monitor. Terminal
+estimates cell size, so the final grid can vary with the font.
 
 Use `--window` between windows and `--tab` between tabs. Terminal selects the
 last tab unless you mark a tab with `--active-tab`. `--default-working-directory`
@@ -146,7 +150,7 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-drop check-contents check-windows check-taiji`.
+After `make check all`, run `make compare check-input check-broadcast check-history check-options check-preferences check-close check-tabs check-appearance check-drop check-contents check-windows check-taiji`.
 These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, dbus-run-session, Python Xlib and GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment

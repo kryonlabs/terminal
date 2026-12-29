@@ -149,6 +149,9 @@ export interface Launch {
   maximize: boolean;
   fullscreen: boolean;
   windowClass?: string;
+  icon?: string;
+  offsetX?: string;
+  offsetY?: string;
   preferences: boolean;
 }
 
@@ -396,6 +399,37 @@ function configKey(flag: string): string {
   return key;
 }
 
+function geometry(launch: Launch, spec: string, fontSize: number): void {
+  const text = spec.charAt(0) === "=" ? spec.slice(1) : spec;
+  let x = -1;
+  let y = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (ch === "+" || ch === "-") {
+      if (x < 0) x = i;
+      else if (y < 0) y = i;
+      else return;
+    } else if (ch !== "x" && "0123456789".indexOf(ch) < 0) return;
+  }
+  const grid = x < 0 ? text : text.slice(0, x);
+  if (grid) {
+    const times = grid.indexOf("x");
+    const columns = Number(grid.slice(0, times));
+    const rows = Number(grid.slice(times + 1));
+    if (times <= 0 || !(columns > 0 && rows > 0)) return;
+    const tabs = launch.tabs.length > 1 || value("always_show_tabs") === "true";
+    const bars = (launch.menubar ? 27 : 0) + (launch.toolbar ? 27 : 0) + (tabs ? 32 : 0);
+    // The session API does not expose Pango cell measurements. Estimate the
+    // font grid only after processing every font, zoom and chrome option.
+    launch.width = Math.min(4096, columns * Math.ceil(fontSize * 0.6) + 20);
+    launch.height = Math.min(4096, rows * Math.ceil(fontSize * 1.15) + 8 + bars);
+  }
+  if (x >= 0 && y > x + 1 && y + 1 < text.length && text.indexOf("x", x) < 0) {
+    launch.offsetX = text.slice(x, y);
+    launch.offsetY = text.slice(y);
+  }
+}
+
 export function launchOptions(): Launch {
   loadConfig();
   let tab = defaultTab("");
@@ -415,6 +449,7 @@ export function launchOptions(): Launch {
     maximize: false,
     fullscreen: false
   };
+  let requestedGeometry = "";
   let defaultDirectory = "";
   let explicitDirectory = false;
   const args = argv();
@@ -512,6 +547,8 @@ export function launchOptions(): Launch {
     if (
       entry ||
       flag === "--class" ||
+      flag === "--icon" ||
+      flag === "-I" ||
       flag === "--default-working-directory" ||
       flag === "--initial-title" ||
       flag === "--color-text" ||
@@ -527,6 +564,8 @@ export function launchOptions(): Launch {
       const text = separator < 0 ? (args[++i] ?? "") : arg.slice(separator + 1);
       if (flag === "--class") {
         if (text) launch.windowClass = text;
+      } else if (flag === "--icon" || flag === "-I") {
+        launch.icon = text;
       } else if (flag === "--shell") {
         launch.sessionEligible = false;
         tab.shell = text;
@@ -583,14 +622,7 @@ export function launchOptions(): Launch {
         launch.sessionEligible = false;
         tab.command = text;
       } else if (flag === "--geometry") {
-        const times = text.indexOf("x");
-        const columns = times > 0 ? Number(text.slice(0, times)) : 0;
-        const rows = times > 0 ? Number(text.slice(times + 1)) : 0;
-        const size = Number(value("font_size"));
-        if (columns > 0 && rows > 0) {
-          launch.width = Math.min(4096, columns * Math.ceil(size * 0.6) + 20);
-          launch.height = Math.min(4096, rows * Math.ceil(size * 1.15) + 35);
-        }
+        requestedGeometry = text;
       } else if (entry && validate(entry, text)) {
         overrides[setting] = text;
       }
@@ -602,5 +634,6 @@ export function launchOptions(): Launch {
     size = launch.zoom > 0 ? size * 1.2 : size / 1.2;
   }
   launch.zoom = Math.max(8, Math.min(72, Math.round(size))) - base;
+  if (requestedGeometry) geometry(launch, requestedGeometry, base + launch.zoom);
   return launch;
 }

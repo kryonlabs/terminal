@@ -21,7 +21,8 @@ Appearance
   --color-bg COLOR                  Set the background (#RRGGBB)
   --font FONT                       Select a font family and optional point size
   --zoom LEVEL                      Set the zoom level from -7 to 7
-  --geometry COLSxROWS              Request the starting grid size
+  --geometry COLSxROWS[+X+Y]        Request the grid size and window position
+  -I, --icon NAME_OR_PATH           Set a theme icon or absolute image path
   --class NAME                      Set the X11 window class
   --fullscreen, --maximize, --drop-down
   --show-menubar, --hide-menubar, --show-toolbar, --hide-toolbar

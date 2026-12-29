@@ -8,7 +8,7 @@ import {
   write as writeClipboard
 } from "ziran/clipboard/clipboard";
 import { argv, env, finish } from "ziran/process/command";
-import { desktopRequest } from "ziran/desktop/desktop";
+import { desktopArtwork, desktopRequest } from "ziran/desktop/desktop";
 import { TerminalView } from "ziran/terminal/view";
 import {
   create as terminalCreate,
@@ -100,6 +100,12 @@ const input = signal("");
 const message = signal("");
 const query = signal("");
 const notice = signal(available ? "" : support.reason);
+const windowArtwork = launch.icon
+  ? launch.icon.charAt(0) === "/"
+    ? desktopArtwork({ op: "thumbnail", path: launch.icon, size: 128 })
+    : desktopArtwork({ op: "themeIcon", name: launch.icon, size: 128 })
+  : undefined;
+if (windowArtwork && !windowArtwork.ok) notice.value = windowArtwork.message;
 const revision = signal(0);
 const zoom = signal(launch.zoom);
 const mouseHidden = signal(false);
@@ -226,6 +232,19 @@ function closeCurrentOnly(): void {
   const target = dialogTab;
   closeDialog();
   closeTab(target);
+}
+
+function placeWindow(x: string, y: string): void {
+  const monitor = monitorBounds();
+  if (!monitor) return;
+  const left = x.charAt(0) === "-" ? monitor.width - launch.width : 0;
+  const top = y.charAt(0) === "-" ? monitor.height - launch.height : 0;
+  setWindowBounds(
+    monitor.x + left + Number(x),
+    monitor.y + top + Number(y),
+    launch.width,
+    launch.height
+  );
 }
 
 function placeDropDown(): void {
@@ -429,6 +448,8 @@ function frame(now: number): boolean {
     for (let i = 0; i < launch.windows.length; i++) launchWindow(launch.windows[i]);
     if (launch.dropdown) {
       placeDropDown();
+    } else if (launch.offsetX && launch.offsetY && !launch.fullscreen && !launch.maximize) {
+      placeWindow(launch.offsetX, launch.offsetY);
     }
     const backgroundPath = value("background_image");
     if (backgroundPath) {
@@ -1610,6 +1631,7 @@ export default (
   <window
     title={windowTitle()}
     windowClass={launch.windowClass}
+    windowIcon={windowArtwork && windowArtwork.ok ? windowArtwork.image : undefined}
     w={launch.preferences ? 590 : launch.width}
     h={launch.preferences ? 580 : launch.dropdown ? Math.min(launch.height, 420) : launch.height}
     bg="#000000"
