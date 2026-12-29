@@ -4,3 +4,4 @@
 - Move, reopen and rename tabs, open windows and folders, and toggle the toolbar separately from tabs.
 - Keep Taiji shells in new tabs and add copy-on-select, cursor blinking and tab cycling preferences.
 - Protect read-only tabs, confirm multiline pastes and ask before closing other tabs.
+- Open separate windows with --window on Linux and Ctrl+Shift+N through the Taiji launcher.

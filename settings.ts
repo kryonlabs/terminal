@@ -122,6 +122,7 @@ export interface LaunchTab {
 
 export interface Launch {
   tabs: LaunchTab[];
+  windows: string[][];
   activeTab: number;
   zoom: number;
   sessionEligible: boolean;
@@ -384,6 +385,7 @@ export function launchOptions(): Launch {
   let tab = defaultTab("");
   const launch: Launch = {
     tabs: [tab],
+    windows: [],
     activeTab: -1,
     zoom: 0,
     sessionEligible: tab.command === "",
@@ -407,7 +409,19 @@ export function launchOptions(): Launch {
       overrides["restore_session"] = "true";
       continue;
     }
-    if (flag === "--tab" || flag === "--window") {
+    if (arg === "--window" && i > 1) {
+      launch.sessionEligible = false;
+      const next: string[] = [];
+      if (defaultDirectory) next.push("--default-working-directory=" + defaultDirectory);
+      for (let n = i + 1; n < args.length; n++) next.push(args[n]);
+      launch.windows.push(next);
+      break;
+    }
+    if (arg === "--window" || (arg === "--tab" && i === 1)) {
+      launch.sessionEligible = false;
+      continue;
+    }
+    if (flag === "--tab") {
       launch.sessionEligible = false;
       tab = defaultTab(defaultDirectory);
       explicitDirectory = false;

@@ -35,3 +35,26 @@ with tempfile.TemporaryDirectory() as home:
             if app.poll() is None:
                 app.terminate()
                 app.wait(timeout=3)
+
+    env['PATH'] = str(base / 'build') + os.pathsep + env['PATH']
+    with open('build/terminal.zx', 'rb') as image:
+        fd = image.fileno()
+        with sp.Popen([str(base / 'build/ziran-run'), f'/proc/self/fd/{fd}', '--title',
+                       'Taiji', '--shell', shell, '--command='], env=env,
+                      pass_fds=(fd,), start_new_session=True) as runner:
+            try:
+                win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
+                                       '--onlyvisible', '--name', '^Taiji$'], text=True).split()[0]
+                sp.check_call(['xdotool', 'windowfocus', '--sync', win, 'key', 'ctrl+shift+n'])
+                time.sleep(1)
+                windows = sp.check_output(['xdotool', 'search', '--onlyvisible', '--name',
+                                           '^Taiji$'], text=True).split()
+                assert len(windows) == 2, windows
+                print('Taiji descriptor launch and Ctrl+Shift+N passed')
+                for window in windows:
+                    sp.check_call(['xdotool', 'windowfocus', '--sync', window, 'key', 'ctrl+shift+q'])
+                assert runner.wait(timeout=4) == 0
+            finally:
+                if runner.poll() is None:
+                    runner.terminate()
+                    runner.wait(timeout=3)

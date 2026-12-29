@@ -5,7 +5,7 @@ import {
   read as readClipboard,
   write as writeClipboard
 } from "ziran/clipboard/clipboard";
-import { finish } from "ziran/process/command";
+import { argv, env, finish } from "ziran/process/command";
 import { desktopRequest } from "ziran/desktop/desktop";
 import { TerminalView } from "ziran/terminal/view";
 import {
@@ -109,6 +109,16 @@ let dragTab = 0;
 let initialized = false;
 let pointerInside = false;
 let closing = false;
+
+function launchWindow(args: string[]): void {
+  const entry = argv()[0];
+  const words: string[] = ["/proc/self/exe"];
+  if (entry.slice(-3) === ".zx") words.push(entry);
+  for (let i = 0; i < args.length; i++) words.push(args[i]);
+  const result = desktopRequest({ op: "action", path: env("PWD") || "/", argv: words });
+  if (!result.ok) notice.value = result.message;
+}
+
 let previousTab = 0;
 let dialogTab = 0;
 let pendingPaste = "";
@@ -343,6 +353,7 @@ function frame(now: number): boolean {
     if (!available) {
       return appearanceChanged;
     }
+    for (let i = 0; i < launch.windows.length; i++) launchWindow(launch.windows[i]);
     if (launch.dropdown) {
       placeDropDown();
     }
@@ -668,9 +679,13 @@ function command(id: string): void {
     return;
   }
   if (id === "window" || id === "folder") {
-    const path = active.value ? terminalDirectory(pool, active.value) : "";
+    const path = env("TAIJI_ROOT") ? (env("TAIJI_DIRECTORY") || "/home") : active.value ? terminalDirectory(pool, active.value) : "";
     if (!path) {
       notice.value = "Could not locate the current directory.";
+      return;
+    }
+    if (id === "window" && !env("TAIJI_ROOT")) {
+      launchWindow(["--working-directory", path]);
       return;
     }
     const result =

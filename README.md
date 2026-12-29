@@ -86,13 +86,46 @@ and stops every tab's shell before Terminal exits.
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open or close a tab |
+| Ctrl+Shift+N / Ctrl+Shift+D | Open a window or undo closing a tab |
+| Ctrl+Shift+S | Set the tab title, or clear it to resume automatic titles |
+| Ctrl+Shift+Page Up / Page Down | Move the active tab left or right |
+| Shift+Up / Shift+Down | Scroll one line |
 | Ctrl+Shift+M / F10 | Toggle the menubar or open the File menu |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+Page Up / Ctrl+Page Down | Previous or next tab |
-| Alt+1 through Alt+8 | Switch directly to a tab |
+| Alt+1 through Alt+9 | Switch directly to a tab |
 | Ctrl+Shift+C / Ctrl+Insert | Copy selection |
 | Ctrl+Shift+V / Shift+Insert | Paste system clipboard |
 | Middle click in pane | Paste Terminal's primary selection or system clipboard |
 | Ctrl+Shift+F / G / B | Find, find next or find previous |
 | Shift+Page Up / Shift+Page Down | Scroll one page |
 | Ctrl++ / Ctrl+- / Ctrl+0 | Zoom in, out or reset |
+
+## Launching windows and tabs
+
+Use `--window` between windows and `--tab` between tabs. Terminal selects the
+last tab unless you mark a tab with `--active-tab`. `--default-working-directory`
+sets the default for subsequent tabs. `--working-directory` overrides one tab.
+`--initial-title` follows `--dynamic-title-mode` (`before`, `after`, `replace`,
+`none`). `-T` fixes a title. Use `--color-text` and `--color-bg` with `#RRGGBB`
+per tab. `--font 'Monospace 12'` and `--zoom` from -7 to 7 apply to the window.
+
+Undo Close Tab opens a fresh shell in the previous folder without replaying
+commands. Read-only mode blocks keyboard, paste and mouse input to the shell
+while allowing selection and scrolling. Ctrl+Enter confirms a multiline paste.
+Escape cancels it. The View menu toggles the toolbar independently of tabs.
+
+## Local integration checks
+
+After `make check all`, run `make compare check-input check-windows check-taiji`.
+These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xdotool,
+xclip and the installed xfce4-terminal. The Taiji check requires the sibling
+Taiji build and its root. It checks the actual shell process and environment
+of both PTYs. It does not launch Rill or replace the installed image.
+
+On Linux, separate windows use the Ziran desktop action provider and require
+`ZX_NAMESPACE_ROOT=/` in the desktop session. Taiji keeps its restricted root.
+Ctrl+Shift+N there uses the `terminal` launcher on Taiji's PATH and the virtual
+folder supplied by `TAIJI_DIRECTORY`. This also works when the runner receives
+the image through `/proc/self/fd/N`. The launcher must be installed alongside
+the Taiji host and `/bin/terminal.zx` must be present in the selected root.
