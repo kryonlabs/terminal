@@ -54,6 +54,10 @@ with tempfile.TemporaryDirectory() as home:
                         zoomed = termios.tcgetwinsize(pty)
                         xdo('key', 'ctrl+0')
                         reset = termios.tcgetwinsize(pty)
+                        for button, expected in [('4', zoomed), ('5', initial)]:
+                            xdo('keydown', 'ctrl', 'keydown', 'shift', 'click', '--repeat', '3',
+                                '--delay', '120', button, 'keyup', 'shift', 'keyup', 'ctrl')
+                            assert termios.tcgetwinsize(pty) == expected, (button, termios.tcgetwinsize(pty), expected)
                         print('PTY sizes', initial, zoomed, reset)
                         assert zoomed[0] < initial[0] and reset == initial
             finally:

@@ -1,5 +1,7 @@
 # Unreleased
 
+- Zoom the terminal with Ctrl+Shift and the mouse wheel.
+
 - Select the last or requested startup tab and honor per-tab titles, colors, default folders, font and zoom options.
 - Pick tabs by name, set title colors and use folder, shell title and session number tokens.
 - Move and rename tabs, reopen them in place, and keep focus when restoring a background tab.

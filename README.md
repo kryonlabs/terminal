@@ -136,6 +136,7 @@ mnemonics and Shift history keys are reserved. The table shows the defaults.
 | Ctrl+Shift+F / G / B | Find, find next or find previous |
 | Shift+Page Up / Shift+Page Down | Scroll one page |
 | Ctrl++ / Ctrl+- / Ctrl+0 | Zoom in, out or reset |
+| Ctrl+Shift+wheel | Zoom in or out |
 
 In **Find**, enter text and press Enter to select the newest match. Enter or
 Alt+P moves back through matching rows. Alt+N moves forward. The search ignores

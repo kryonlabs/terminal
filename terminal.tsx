@@ -1462,6 +1462,11 @@ function pointerUp(event: PointerEvent): void {
 
 function wheel(event: WheelEvent): boolean {
   showMouse();
+  const delta = event.deltaY || event.deltaX;
+  if (active.value && event.ctrlKey && event.shiftKey && delta) {
+    command(delta < 0 ? "zoom-in" : "zoom-out");
+    return true;
+  }
   if (active.value && event.deltaY) {
     const up = event.deltaY < 0;
     if (!point(event, 5, up ? 4 : 5)) {
