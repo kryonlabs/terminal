@@ -201,6 +201,9 @@ color or clear it to return to the theme. Undo Close Tab restores the color.
 `%w` to the title supplied by the shell, and `%#` to the session number.
 Taiji uses the virtual directory from `TAIJI_DIRECTORY`. With `TAIJI_ROOT` set,
 every tab runs the guest shell in `SHELL`, and `--shell` accepts no other path.
+`--display` must name the current display. A background image or font file is read
+from the guest root, without links or parent folders. The guest keeps its own
+choice of both, because the shared desktop profile names host files.
 
 Undo Close Tab restores the tab's position and opens a fresh shell in its
 previous folder without replaying commands. Reopening a background tab keeps

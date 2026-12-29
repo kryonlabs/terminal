@@ -253,6 +253,14 @@ function configLines(text: string): string[] {
   return lines;
 }
 
+// Taiji shares the desktop profile. A file named there belongs to the desktop,
+// so a guest keeps its own background image and terminal font.
+function storedKey(key: string): string {
+  return env("TAIJI_ROOT") && (key === "background_image" || key === "terminal_font")
+    ? "taiji_" + key
+    : key;
+}
+
 function loadConfig(): void {
   const lines = configLines(readConfig() ?? "");
   for (let i = 0; i < lines.length; i++) {
@@ -261,12 +269,14 @@ function loadConfig(): void {
     if (separator < 1 || line.charAt(0) === "#") {
       continue;
     }
-    const key = trim(line.slice(0, separator));
-    const entry = findSetting(key);
+    const stored = trim(line.slice(0, separator));
+    const entry = findSetting(stored.slice(0, 6) === "taiji_" ? stored.slice(6) : stored);
     const text = decode(trim(line.slice(separator + 1)));
-    if (entry && validate(entry, text)) {
-      configured[key] = text;
-    }
+    if (!entry || !validate(entry, text)) continue;
+    // A desktop font family still applies to a guest without its own font.
+    const inherited = stored === "terminal_font" && text.charAt(0) !== "/" &&
+      configured[stored] === undefined;
+    if (storedKey(entry.key) === stored || inherited) configured[entry.key] = text;
   }
 }
 
@@ -300,13 +310,14 @@ export function save(key: string, text: string): boolean {
     return false;
   }
   const lines = configLines(contents);
-  const replacement = `${key}=${encode(text)}\n`;
+  const stored = storedKey(key);
+  const replacement = `${stored}=${encode(text)}\n`;
   let output = "";
   let replaced = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const separator = line.indexOf("=");
-    if (separator > 0 && trim(line.slice(0, separator)) === key) {
+    if (separator > 0 && trim(line.slice(0, separator)) === stored) {
       if (!replaced) {
         output += replacement;
       }
@@ -706,10 +717,11 @@ export function launchOptions(): Launch {
         launch.role = text || undefined;
       } else if (flag === "--startup-id") {
         launch.startupId = text || undefined;
-      } else if (flag === "--display") {
-        launch.display = text || undefined;
-      } else if (flag === "--default-display") {
-        defaultDisplay = text;
+      } else if (flag === "--display" || flag === "--default-display") {
+        if (env("TAIJI_ROOT") && text !== env("DISPLAY"))
+          optionError(`${flag} must name the current display in Taiji.`);
+        if (flag === "--display") launch.display = text || undefined;
+        else defaultDisplay = text;
       } else if (flag === "--icon" || flag === "-I") {
         launch.icon = text;
       } else if (flag === "--shell") {
