@@ -41,7 +41,7 @@ or personal profile is needed.
 | `check-tabs` | Select by menu after reordering, sample custom title color pixels, reopen a closed tab and reset its color |
 | `check-mouse` | Check F10 and Escape via PTY size, tab context actions, and the bytes sent by right-click menu, clipboard and local selection settings |
 | `check-restore` | Restore desktop and rooted Taiji tabs from a shared state directory and inspect actual child executables, roots and active tab |
-| `check-taiji` | Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor and request another window |
+| `check-taiji` | Inspect the shell executable, PTYs and environment for both tabs, then open the image through a descriptor, copy a same-line regex match in the Taiji runner and request another window |
 
 `check-search` also exercises Kryon’s case and whole-word options, same-row
 navigation, disabled wrap and a regular expression after wide Unicode cells.

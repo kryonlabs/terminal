@@ -47,7 +47,20 @@ with tempfile.TemporaryDirectory() as home:
             try:
                 win = sp.check_output(['timeout', '5', 'xdotool', 'search', '--sync',
                                        '--onlyvisible', '--name', '^Taiji$'], text=True).split()[0]
-                sp.check_call(['xdotool', 'windowfocus', '--sync', win, 'key', 'ctrl+shift+n'])
+                sp.check_call(['xdotool', 'windowfocus', '--sync', win])
+                time.sleep(.4)
+                sp.check_call(['xdotool', 'type', '--delay', '25', 'echo TaijiFIRST TaijiSECOND'])
+                sp.check_call(['xdotool', 'key', 'ctrl+shift+f'])
+                time.sleep(.25)
+                sp.check_call(['xdotool', 'type', '--delay', '30', 'taiji[a-z]+'])
+                for key in ('alt+r', 'Return', 'alt+p', 'Escape', 'ctrl+shift+c'):
+                    sp.check_call(['xdotool', 'key', key])
+                    time.sleep(.2)
+                match = sp.check_output(['timeout', '3', 'xclip', '-selection', 'clipboard', '-o'],
+                                        text=True)
+                assert match == 'TaijiFIRST', match
+                print('Taiji runner selected the previous regex match on the same shell line')
+                sp.check_call(['xdotool', 'key', 'ctrl+shift+n'])
                 time.sleep(1)
                 windows = sp.check_output(['xdotool', 'search', '--onlyvisible', '--name',
                                            '^Taiji$'], text=True).split()
