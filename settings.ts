@@ -1,5 +1,5 @@
 import { shortcuts, validStroke } from "./shortcuts";
-import { information } from "./options";
+import { information, optionError } from "./options";
 import { trim } from "ziran/text/ascii";
 import { readConfig, writeConfig } from "ziran/terminal/terminal";
 import { argv, env } from "ziran/process/command";
@@ -476,6 +476,18 @@ function geometry(launch: Launch, spec: string, fontSize: number): void {
   }
 }
 
+// The Ziran CLI names the process after the image. Direct runners, including
+// Taiji, pass the image path or its /proc/self/fd descriptor as the next word.
+export function launchWords(): string[] {
+  const args = argv();
+  if (args.length < 2) return args;
+  const runner = args[0].slice(args[0].lastIndexOf("/") + 1);
+  if ((runner === "ziran-run" || runner === "ziran-ui" || args[0] === "/proc/self/exe") &&
+      (args[1].slice(-3) === ".zx" || args[1].slice(0, 14) === "/proc/self/fd/"))
+    return args.slice(1);
+  return args;
+}
+
 export function launchOptions(): Launch {
   loadConfig();
   let tab = defaultTab("");
@@ -498,12 +510,26 @@ export function launchOptions(): Launch {
   let requestedGeometry = "";
   let defaultDirectory = "";
   let explicitDirectory = false;
-  const args = argv();
+  const args = launchWords();
   for (let i = 1; i < args.length; i++) {
-    const arg = args[i];
+    let arg = args[i];
+    if (arg === "--") break;
+    if (arg === "--disable-server") continue;
+    // Short options may be joined, e.g. -HTBuild or -Hx PROGRAM ARGS.
+    // Only parse the current word. Values and the tail after -x are literal.
+    if (arg.slice(0, 2) === "-H" && arg.length > 2) {
+      tab.hold = true;
+      launch.sessionEligible = false;
+      let n = 2;
+      while (arg.charAt(n) === "H") n++;
+      if (n === arg.length) continue;
+      arg = "-" + arg.slice(n);
+    }
     information(arg);
-    const separator = arg.indexOf("=");
-    const flag = separator < 0 ? arg : arg.slice(0, separator);
+    const shortValue = arg.length > 2 && arg.charAt(0) === "-" &&
+      "TeI".indexOf(arg.charAt(1)) >= 0;
+    const separator = shortValue ? -1 : arg.indexOf("=");
+    const flag = shortValue ? arg.slice(0, 2) : separator < 0 ? arg : arg.slice(0, separator);
     if (flag === "--restore-session" && separator < 0) {
       overrides["restore_session"] = "true";
       continue;
@@ -534,6 +560,8 @@ export function launchOptions(): Launch {
       continue;
     }
     if (flag === "-x" || flag === "--execute") {
+      if (separator >= 0 || i + 1 === args.length)
+        optionError(`${flag} requires a separate command and its arguments.`);
       launch.sessionEligible = false;
       let command = "";
       for (let n = i + 1; n < args.length; n++) {
@@ -588,7 +616,8 @@ export function launchOptions(): Launch {
       continue;
     }
     const setting =
-      flag === "--ambiguous-width" ? "ambiguous_width_wide" : configKey(flag);
+      flag === "--ambiguous-width" ? "ambiguous_width_wide" :
+      flag.slice(0, 2) === "--" ? configKey(flag) : "";
     const entry = findSetting(setting);
     if (
       entry ||
@@ -607,7 +636,9 @@ export function launchOptions(): Launch {
       flag === "-e" ||
       flag === "--geometry"
     ) {
-      const text = separator < 0 ? (args[++i] ?? "") : arg.slice(separator + 1);
+      if (!shortValue && separator < 0 && i + 1 === args.length)
+        optionError(`${flag} requires a value.`);
+      const text = shortValue ? arg.slice(2) : separator < 0 ? args[++i] : arg.slice(separator + 1);
       if (flag === "--class") {
         if (text) launch.windowClass = text;
       } else if (flag === "--icon" || flag === "-I") {
@@ -626,17 +657,12 @@ export function launchOptions(): Launch {
         tab.initialTitle = text;
       } else if (flag === "--dynamic-title-mode") {
         launch.sessionEligible = false;
-        const mode =
-          text === "before"
-            ? "prepend"
-            : text === "after"
-              ? "append"
-              : text === "none"
-                ? "ignore"
-                : text;
-        if (entry && validate(entry, mode)) {
-          tab.titleMode = mode;
-        }
+        const name = lowerAscii(text);
+        const mode = name === "before" ? "prepend" : name === "after" ? "append" :
+          name === "none" ? "ignore" : name;
+        if (!entry || !validate(entry, mode))
+          optionError(`${flag} expects before, after, replace or none.`);
+        tab.titleMode = mode;
       } else if (flag === "--color-text" || flag === "--color-bg") {
         launch.sessionEligible = false;
         if (color(text) >= 0) {
@@ -655,8 +681,9 @@ export function launchOptions(): Launch {
         }
       } else if (flag === "--zoom") {
         const level = Number(text);
-        if (level >= -7 && level <= 7 && level === Math.floor(level))
-          launch.zoom = level;
+        if (!text || !(level >= -7 && level <= 7 && level === Math.floor(level)))
+          optionError("--zoom expects an integer from -7 to 7.");
+        launch.zoom = level;
       } else if (flag === "--working-directory") {
         explicitDirectory = true;
         launch.sessionEligible = false;
@@ -671,7 +698,11 @@ export function launchOptions(): Launch {
         requestedGeometry = text;
       } else if (entry && validate(entry, text)) {
         overrides[setting] = text;
+      } else {
+        optionError(`Invalid value for ${flag}.`);
       }
+    } else {
+      optionError(`Unknown option ${flag}. See --help for supported options.`);
     }
   }
   const base = Number(value("font_size"));

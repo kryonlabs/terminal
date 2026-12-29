@@ -45,6 +45,10 @@ with tempfile.TemporaryDirectory() as home:
               ['--working-directory', home, '--initial-title', '%#-%d',
                '--dynamic-title-mode', 'after', '-x', 'sh', '-c',
                'printf "\\033]0;hello\\007"; sleep 10'])
+        check(program, 'Joined', ['-HTJoined', '-etrue'])
+        check(program, 'Delimited', ['-TDelimited', '--', '--title', 'Ignored'])
+        check(program, 'Base - Child', ['--initial-title=Base', '--dynamic-title-mode=AFTER',
+                                        '-Hx', 'printf', '\\033]0;Child\\007'])
         first = ['-T', 'First', '-H', '-e', 'true']
         second = ['--tab', '-T', 'Second', '-H', '-e', 'true']
         check(program, 'Second', first + second)

@@ -15,6 +15,14 @@ with tempfile.TemporaryDirectory() as home:
     table = sp.check_output([terminal, '--color-table'], timeout=4)
     assert table == ansi, (len(table), len(ansi), table[:90], table[-90:])
     print('Matched all', len(table), 'bytes of the Xfce ANSI color table')
+    for flag in ['-x', '-e', '-T', '--class', '--working-directory', '--font',
+                 '--geometry', '--initial-title', '--dynamic-title-mode=bad',
+                 '--zoom=8', '--unknown-option']:
+        for program in ['xfce4-terminal', terminal]:
+            run = sp.run([program, '--disable-server', flag], capture_output=True, timeout=4)
+            assert run.returncode == 1 and not run.stdout, (program, flag, run)
+            assert flag.split('=')[0].encode() in run.stderr, (program, flag, run.stderr)
+    print('Matched Xfce exit status and stderr for missing, invalid and unknown options')
     with sp.Popen([terminal, '--class=KryonCheck', '-T', 'Class', '-H', '-x',
                    'printf', '--help']) as app:
         try:

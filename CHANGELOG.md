@@ -20,3 +20,4 @@
 - Choose a default grid size, slim tabs and a tab strip on any edge of the window.
 - Open local help from F1 or Help, and switch tabs or open Preferences and Help on the toolbar.
 - Keep Find open while moving backward and forward through matching rows in scrollback.
+- Accept joined short options and report missing or unknown options before opening a shell.

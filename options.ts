@@ -1,4 +1,11 @@
 import { finish } from "ziran/process/command";
+import { writeBytes } from "ziran/process/streams";
+import { utf8 } from "ziran/terminal/engine";
+
+export function optionError(reason: string): void {
+  writeBytes(utf8(`Terminal: ${reason}\n`), 2);
+  finish({ status: 1, output: "" });
+}
 
 const usage = `Usage: terminal [options] [--tab options] [--window options]
 
@@ -11,6 +18,7 @@ Session
   -H, --hold                        Keep the tab after its command exits
   --active-tab                      Select this tab at startup
   --preferences                     Edit preferences without starting a shell
+  --disable-server                  Run independently (the default)
   --restore-session                 Restore saved tabs on plain startup
 
 Appearance

@@ -7,7 +7,7 @@ import {
   read as readClipboard,
   write as writeClipboard
 } from "ziran/clipboard/clipboard";
-import { argv, env, finish } from "ziran/process/command";
+import { env, finish } from "ziran/process/command";
 import { desktopArtwork, desktopRequest } from "ziran/desktop/desktop";
 import { TerminalView } from "ziran/terminal/view";
 import {
@@ -45,6 +45,7 @@ import {
   findSetting,
   lowerAscii,
   launchOptions,
+  launchWords,
   profile,
   save,
   settings,
@@ -143,7 +144,7 @@ let pointerInside = false;
 let closing = false;
 
 function launchWindow(args: string[]): void {
-  const entry = argv()[0];
+  const entry = launchWords()[0];
   const words: string[] = ["/proc/self/exe"];
   if (entry.slice(-3) === ".zx") words.push(entry);
   for (let i = 0; i < args.length; i++) words.push(args[i]);

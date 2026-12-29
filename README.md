@@ -146,6 +146,10 @@ selected for copying.
 ## Launching windows and tabs
 
 `--help`, `--version` and `--color-table` print to standard output and exit.
+Unknown options, missing arguments, invalid title modes and out-of-range zoom
+levels report an error on standard error and exit with status 1. Short options
+can be joined, as in `-HTBuild -x make`. A standalone `--` stops option parsing.
+`-x` takes the remaining words as the command and its arguments.
 Use `--class NAME` to set the X11 window class. `-I` or `--icon` accepts a
 system icon name or an absolute image path within the current namespace.
 **Default window size** sets the starting grid in columns and rows. It starts
