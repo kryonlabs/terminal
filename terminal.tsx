@@ -50,6 +50,7 @@ import {
   settings,
   shellQuote,
   validate,
+  verticalTabs,
   value
 } from "./settings";
 import type { LaunchTab, Setting } from "./settings";
@@ -89,6 +90,8 @@ const pool = terminalCreate();
 const tabs = signal<Tab[]>([]);
 const active = signal(0);
 const menu = signal("");
+const tabPosition = signal(value("tab_position"));
+const slimTabs = signal(value("slim_tabs") === "true");
 const toolbar = signal(launch.toolbar);
 const menubar = signal(launch.menubar);
 const context = signal(false);
@@ -338,13 +341,15 @@ function moveTab(event: PointerEvent): void {
     return;
   }
   let to = from;
+  const vertical = verticalTabs();
+  const pointer = vertical ? event.clientY : event.clientX;
   for (let index = 0; index < list.length; index++) {
     const tab = bounds(`terminal-tab-${list[index].id}`);
     if (tab) {
-      const center = tab.x + tab.width / 2;
+      const center = vertical ? tab.y + tab.height / 2 : tab.x + tab.width / 2;
       if (
-        (index < from && event.clientX < center) ||
-        (index > from && event.clientX > center)
+        (index < from && pointer < center) ||
+        (index > from && pointer > center)
       ) {
         to = index;
         if (index < from) {
@@ -856,6 +861,8 @@ function applySetting(): void {
     message.value = "Could not write the Terminal configuration.";
     return;
   }
+  if (id === "tab_position") tabPosition.value = text;
+  if (id === "slim_tabs") slimTabs.value = text === "true";
   if (launch.dropdown && id.slice(0, 9) === "dropdown_") placeDropDown();
   revision.value++;
   closeDialog();
@@ -1740,82 +1747,86 @@ export default (
         </button>
       </div>
       <div
-        className="terminal-tabs"
-        when={!launch.preferences && showTabs()}
-        role="tablist"
-        onWheel={(event: WheelEvent) => {
-          if (mods(event)) return false;
-          const delta = event.deltaY || event.deltaX;
-          if (!delta) return false;
-          const target = tabIndex(active.value) + (delta > 0 ? 1 : -1);
-          if (target >= 0 && target < tabs.value.length)
-            activate(tabs.value[target].id);
-          return true;
-        }}
-        aria-label="Terminal tabs"
+        className={`terminal-content tabs-${tabPosition.value}${slimTabs.value ? " slim-tabs" : ""}`}
       >
-        {tabs.value.map((tab) => (
-          <div
-            className={tab.id === active.value ? "terminal-tab active" : "terminal-tab"}
-            key={tab.id}
-          >
-            <button
-              id={`terminal-tab-${tab.id}`}
-              style={tab.launch.titleColor ? `color:${tab.launch.titleColor}` : ""}
-              role="tab"
-              aria-selected={tab.id === active.value}
-              aria-controls="terminal-pane"
-              onClick={() => {
-                if (!dialog.value) activate(tab.id);
-              }}
-              pointerMiddle={true}
-              onPointerDown={(event: PointerEvent) => {
-                if (event.button === 1 && value("middle_click_closes_tab") === "true") {
-                  closeTab(tab.id);
-                } else if (event.button === 0) {
-                  activate(tab.id);
-                  if (tabClick === tab.id && time - tabClickTime < 400) {
-                    tabClick = 0;
-                    beginDialog("rename");
-                  } else {
-                    tabClick = tab.id;
-                    tabClickTime = time;
-                    dragTab = tab.id;
-                  }
-                }
-              }}
-              onContextMenu={(event: PointerEvent) => openTabContext(event, tab.id)}
-              onPointerMove={moveTab}
-              onPointerUp={endTabDrag}
-              onPointerCancel={endTabDrag}
-            >
-              {title(tab)}
-              {tab.readOnly ? " [Read-Only]" : ""}
-            </button>
-            <button
-              when={revision.value >= 0 && value("tab_close_buttons") === "true"}
-              className="terminal-tab-close"
-              aria-label={`Close ${title(tab)}`}
-              onClick={() => {
-                closeTab(tab.id);
-              }}
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        <button
-          className="terminal-tab-new"
-          aria-label="New tab"
-          disabled={!available}
-          onClick={() => {
-            command("new");
+        <div
+          className="terminal-tabs"
+          when={!launch.preferences && showTabs()}
+          role="tablist"
+          onWheel={(event: WheelEvent) => {
+            if (mods(event)) return false;
+            const delta = event.deltaY || event.deltaX;
+            if (!delta) return false;
+            const target = tabIndex(active.value) + (delta > 0 ? 1 : -1);
+            if (target >= 0 && target < tabs.value.length)
+              activate(tabs.value[target].id);
+            return true;
           }}
+          aria-label="Terminal tabs"
         >
-          +
-        </button>
+          {tabs.value.map((tab) => (
+            <div
+              className={tab.id === active.value ? "terminal-tab active" : "terminal-tab"}
+              key={tab.id}
+            >
+              <button
+                id={`terminal-tab-${tab.id}`}
+                style={tab.launch.titleColor ? `color:${tab.launch.titleColor}` : ""}
+                role="tab"
+                aria-selected={tab.id === active.value}
+                aria-controls="terminal-pane"
+                onClick={() => {
+                  if (!dialog.value) activate(tab.id);
+                }}
+                pointerMiddle={true}
+                onPointerDown={(event: PointerEvent) => {
+                  if (event.button === 1 && value("middle_click_closes_tab") === "true") {
+                    closeTab(tab.id);
+                  } else if (event.button === 0) {
+                    activate(tab.id);
+                    if (tabClick === tab.id && time - tabClickTime < 400) {
+                      tabClick = 0;
+                      beginDialog("rename");
+                    } else {
+                      tabClick = tab.id;
+                      tabClickTime = time;
+                      dragTab = tab.id;
+                    }
+                  }
+                }}
+                onContextMenu={(event: PointerEvent) => openTabContext(event, tab.id)}
+                onPointerMove={moveTab}
+                onPointerUp={endTabDrag}
+                onPointerCancel={endTabDrag}
+              >
+                {title(tab)}
+                {tab.readOnly ? " [Read-Only]" : ""}
+              </button>
+              <button
+                when={revision.value >= 0 && value("tab_close_buttons") === "true"}
+                className="terminal-tab-close"
+                aria-label={`Close ${title(tab)}`}
+                onClick={() => {
+                  closeTab(tab.id);
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            className="terminal-tab-new"
+            aria-label="New tab"
+            disabled={!available}
+            onClick={() => {
+              command("new");
+            }}
+          >
+            +
+          </button>
+        </div>
+        {terminalOutput}
       </div>
-      {terminalOutput}
       <p className="terminal-notice" when={notice.value !== ""} role="status">
         {notice.value}
       </p>

@@ -9,6 +9,7 @@
 
 .terminal-menubar,
 .terminal-tabs {
+  box-sizing: border-box;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -162,4 +163,61 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--mui-primary-main);
+}
+
+.terminal-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tabs-bottom {
+  flex-direction: column-reverse;
+}
+
+.tabs-left {
+  flex-direction: row;
+}
+
+.tabs-right {
+  flex-direction: row-reverse;
+}
+
+.slim-tabs .terminal-tabs {
+  height: 25px;
+  padding: 0 3px;
+}
+
+.slim-tabs .terminal-tab button,
+.slim-tabs .terminal-tab-new {
+  min-height: 22px;
+  padding: 0 4px;
+}
+
+.tabs-left .terminal-tabs,
+.tabs-right .terminal-tabs {
+  width: 156px;
+  height: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.tabs-left .terminal-tab,
+.tabs-right .terminal-tab {
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.tabs-left .terminal-tab [role="tab"],
+.tabs-right .terminal-tab [role="tab"] {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
 }

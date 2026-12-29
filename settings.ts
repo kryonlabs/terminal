@@ -114,6 +114,9 @@ export const settings: Setting[] = [
   { key: "show_menubar", label: "Show menubar in new windows", initial: "true" },
   { key: "show_toolbar", label: "Show toolbar in new windows", initial: "false" },
   { key: "show_borders", label: "Show window borders", initial: "true" },
+  { key: "default_geometry", label: "Default window size", initial: "80x24", hint: "Columns x rows, for example 80x24" },
+  { key: "tab_position", label: "Tab position", initial: "top", hint: "top, bottom, left or right" },
+  { key: "slim_tabs", label: "Slim tabs", initial: "false" },
   { key: "tab_close_buttons", label: "Show tab close buttons", initial: "true" },
   { key: "new_tab_adjacent", label: "Open new tabs next to current tab", initial: "false" },
   { key: "maximize_default", label: "Maximize new windows", initial: "false" },
@@ -337,6 +340,18 @@ export function validate(entry: Setting, text: string): boolean {
   if (entry.initial === "true" || entry.initial === "false") {
     return text === "true" || text === "false";
   }
+  if (entry.key === "tab_position") {
+    return text === "top" || text === "bottom" || text === "left" || text === "right";
+  }
+  if (entry.key === "default_geometry") {
+    const parts = text.split("x");
+    if (parts.length !== 2) return false;
+    for (let i = 0; i < 2; i++) {
+      const n = Number(parts[i]);
+      if (!(n > 0 && n <= 4096 && Math.floor(n) === n && String(n) === parts[i])) return false;
+    }
+    return true;
+  }
   if (entry.key === "right_click_action") {
     return text === "menu" || text === "clipboard" || text === "selection" || text === "copy";
   }
@@ -422,6 +437,11 @@ function configKey(flag: string): string {
   return key;
 }
 
+export function verticalTabs(): boolean {
+  const edge = value("tab_position");
+  return edge === "left" || edge === "right";
+}
+
 function geometry(launch: Launch, spec: string, fontSize: number): void {
   const text = spec.charAt(0) === "=" ? spec.slice(1) : spec;
   let x = -1;
@@ -441,10 +461,13 @@ function geometry(launch: Launch, spec: string, fontSize: number): void {
     const rows = Number(grid.slice(times + 1));
     if (times <= 0 || !(columns > 0 && rows > 0)) return;
     const tabs = launch.tabs.length > 1 || value("always_show_tabs") === "true";
-    const bars = (launch.menubar ? 27 : 0) + (launch.toolbar ? 27 : 0) + (tabs ? 32 : 0);
+    const side = tabs && verticalTabs();
+    const tabHeight = value("slim_tabs") === "true" ? 25 : 32;
+    const bars = (launch.menubar ? 27 : 0) + (launch.toolbar ? 27 : 0) +
+      (tabs && !side ? tabHeight : 0);
     // The session API does not expose Pango cell measurements. Estimate the
     // font grid only after processing every font, zoom and chrome option.
-    launch.width = Math.min(4096, columns * Math.ceil(fontSize * 0.6) + 20);
+    launch.width = Math.min(4096, columns * Math.ceil(fontSize * 0.6) + 20 + (side ? 156 : 0));
     launch.height = Math.min(4096, rows * Math.ceil(fontSize * 1.15) + 8 + bars);
   }
   if (x >= 0 && y > x + 1 && y + 1 < text.length && text.indexOf("x", x) < 0) {
@@ -465,8 +488,8 @@ export function launchOptions(): Launch {
     preferences: false,
     menubar: value("show_menubar") === "true",
     toolbar: value("show_toolbar") === "true",
-    width: 900,
-    height: 580,
+    width: 0,
+    height: 0,
     dropdown: false,
     borders: value("show_borders") === "true",
     maximize: value("maximize_default") === "true",
@@ -657,6 +680,7 @@ export function launchOptions(): Launch {
     size = launch.zoom > 0 ? size * 1.2 : size / 1.2;
   }
   launch.zoom = Math.max(8, Math.min(72, Math.round(size))) - base;
+  geometry(launch, value("default_geometry"), base + launch.zoom);
   if (requestedGeometry) geometry(launch, requestedGeometry, base + launch.zoom);
   return launch;
 }

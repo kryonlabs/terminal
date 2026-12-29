@@ -91,7 +91,8 @@ Drop local files into the terminal pane to insert shell-quoted paths, each
 followed by a space. Drops respect the current namespace and read-only mode.
 Drag the scrollbar to browse history. Hold Shift while dragging to select
 text in applications such as Vim that handle mouse events themselves.
-Drag a tab to reorder it. Right-click a tab to rename, move or close it.
+Set **Tab position** to `top`, `bottom`, `left` or `right` in Preferences.
+Choose **Slim tabs** for less padding. Drag a tab along the strip to reorder it. Right-click a tab to rename, move or close it.
 In the pane, right-click opens a menu. Set **Right-click action** to
 `clipboard` or `selection` to paste, or `copy` to copy and clear a selection.
 Shift+right-click opens the context menu regardless of that setting.
@@ -141,7 +142,8 @@ reserved. The table shows the defaults.
 `--help`, `--version` and `--color-table` print to standard output and exit.
 Use `--class NAME` to set the X11 window class. `-I` or `--icon` accepts a
 system icon name or an absolute image path within the current namespace.
-`--geometry 80x24+37+53` requests 80 columns and 24 rows at the given offset.
+**Default window size** sets the starting grid in columns and rows. It starts
+at `80x24`. An explicit `--geometry 80x24+37+53` requests 80 columns and 24 rows at the given offset.
 Negative offsets measure from the right and bottom of the monitor. Terminal
 estimates cell size, so the final grid can vary with the font.
 
@@ -173,7 +175,7 @@ From this directory, run the checks in sequence.
 make check all
 make compare check-input check-broadcast check-history check-options \
   check-preferences check-close check-tabs check-appearance check-dropdown \
-  check-mouse check-shortcuts check-drop check-contents check-windows \
+  check-mouse check-shortcuts check-layout check-drop check-contents check-windows \
   check-taiji check-restore
 ```
 

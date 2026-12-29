@@ -16,3 +16,4 @@
 - Adjust drop-down size, position, tabs and borders, and open new tabs next to the current one.
 - Right-click tabs for actions, configure pane clicks, and reveal a hidden menubar temporarily with F10.
 - Edit keyboard shortcuts in Preferences and send unassigned Ctrl+letter keys to the shell.
+- Choose a default grid size, slim tabs and a tab strip on any edge of the window.
