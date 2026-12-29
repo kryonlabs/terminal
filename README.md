@@ -186,7 +186,7 @@ From this directory, run the checks in sequence.
 
 ```sh
 make check all
-make compare check-input check-broadcast check-history check-options \
+make compare check-input check-keys check-broadcast check-history check-options \
   check-preferences check-close check-tabs check-appearance check-dropdown \
   check-mouse check-shortcuts check-layout check-search check-drop check-contents check-windows \
   check-taiji check-restore
