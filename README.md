@@ -109,6 +109,9 @@ and stops every tab's shell before Terminal exits.
 
 ## Launching windows and tabs
 
+`--help`, `--version` and `--color-table` print to standard output and exit.
+Use `--class NAME` to set the X11 window class.
+
 Use `--window` between windows and `--tab` between tabs. Terminal selects the
 last tab unless you mark a tab with `--active-tab`. `--default-working-directory`
 sets the default for subsequent tabs. `--working-directory` overrides one tab.
@@ -128,8 +131,8 @@ Escape cancels it. The View menu toggles the toolbar independently of tabs.
 
 ## Local integration checks
 
-After `make check all`, run `make compare check-input check-broadcast check-history check-drop check-contents check-windows check-taiji`.
-These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xdotool,
+After `make check all`, run `make compare check-input check-broadcast check-history check-options check-drop check-contents check-windows check-taiji`.
+These checks use private Xvfb displays, Python 3, Xauth, xwininfo, xprop, xdotool,
 xclip, Python GTK3 bindings and the installed xfce4-terminal. The Taiji check requires the sibling
 Taiji build and its root. It checks the actual shell process and environment
 of both PTYs. It does not launch Rill or replace the installed image.

@@ -1,3 +1,4 @@
+import { information } from "./options";
 import { trim } from "ziran/text/ascii";
 import { readConfig, writeConfig } from "ziran/terminal/terminal";
 import { argv, env } from "ziran/process/command";
@@ -141,6 +142,7 @@ export interface Launch {
   borders: boolean;
   maximize: boolean;
   fullscreen: boolean;
+  windowClass?: string;
 }
 
 const overrides: Record<string, string> = {};
@@ -410,6 +412,7 @@ export function launchOptions(): Launch {
   const args = argv();
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
+    information(arg);
     const separator = arg.indexOf("=");
     const flag = separator < 0 ? arg : arg.slice(0, separator);
     if (flag === "--restore-session" && separator < 0) {
@@ -495,6 +498,7 @@ export function launchOptions(): Launch {
     const entry = findSetting(setting);
     if (
       entry ||
+      flag === "--class" ||
       flag === "--default-working-directory" ||
       flag === "--initial-title" ||
       flag === "--color-text" ||
@@ -508,7 +512,9 @@ export function launchOptions(): Launch {
       flag === "--geometry"
     ) {
       const text = separator < 0 ? (args[++i] ?? "") : arg.slice(separator + 1);
-      if (flag === "--shell") {
+      if (flag === "--class") {
+        if (text) launch.windowClass = text;
+      } else if (flag === "--shell") {
         launch.sessionEligible = false;
         tab.shell = text;
       } else if (flag === "--default-working-directory") {

@@ -1420,6 +1420,7 @@ const terminalOutput = (
 export default (
   <window
     title={windowTitle()}
+    windowClass={launch.windowClass}
     w={launch.width}
     h={launch.dropdown ? Math.min(launch.height, 420) : launch.height}
     bg="#000000"
