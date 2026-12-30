@@ -3,7 +3,7 @@
 - Load color presets, follow the desktop theme's colors and font, vary the background per tab and space the cells.
 - Color tabs with new output, ring or ask for attention on a bell, and offer to relaunch a finished command.
 - Open menus and choose commands with Alt and their underlined letters, and move between menus with the arrow keys.
-- Show a status icon that toggles the drop-down.
+- Use the desktop terminal icon in the launcher and show a status icon that toggles the drop-down.
 - Let programs change colors, ask for a window size, save titles and see focus changes, as in Xfce Terminal.
 - Draw faint and overlined text and double, curly, dotted, dashed and colored underlines.
 - Send arrow keys for the wheel in full-screen programs without mouse support.

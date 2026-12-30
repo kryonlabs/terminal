@@ -5,6 +5,9 @@ api = 1
 sequence = 1
 ui = true
 
+[desktop]
+icon = "utilities-terminal"
+
 [dependencies]
 "ziran/audio" = "1c1edb0de63317cb6a4858c2bde551424c140959"
 "ziran/bytes" = "7a3423e316514cb7ac2054669ee8fb746e7f5972"
