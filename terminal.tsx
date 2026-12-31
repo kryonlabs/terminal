@@ -2423,7 +2423,7 @@ function terminalDialog() {
             <p>Shift+Home and Shift+End jump to either end. Use Edit → Find to search or Terminal → Save Contents to export.</p>
           </div>
         ) : dialog.value === "about" ? (
-          <p>Kryon Terminal for Ziran</p>
+          <p>Terminal Emulator for Ziran</p>
         ) : dialog.value === "confirm-paste" ? (
           <div>
             <p>Line breaks can run commands. Press Ctrl+Enter to paste.</p>

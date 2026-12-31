@@ -8,7 +8,7 @@ with tempfile.TemporaryDirectory() as home:
                       ZX_NAMESPACE_ROOT=home, SHELL='/bin/sh')
     terminal = 'build/terminal'
     for short, long, expected in [('-h', '--help', b'--working-directory'),
-                                  ('-V', '--version', b'Kryon Terminal')]:
+                                  ('-V', '--version', b'Terminal Emulator')]:
         brief = sp.check_output([terminal, short], timeout=4)
         assert expected in brief and brief == sp.check_output([terminal, long], timeout=4), brief
     ansi = sp.check_output(['xfce4-terminal', '--color-table'], timeout=4)

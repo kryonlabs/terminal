@@ -1,5 +1,6 @@
 # Unreleased
 
+- Show the app name as Terminal Emulator.
 - Load color presets, follow the desktop theme's colors and font, vary the background per tab and space the cells.
 - Color tabs with new output, ring or ask for attention on a bell, and offer to relaunch a finished command.
 - Open menus and choose commands with Alt and their underlined letters, and move between menus with the arrow keys.

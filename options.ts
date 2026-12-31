@@ -66,6 +66,6 @@ function colorTable(): string {
 export function information(arg: string): void {
   if (arg === "--help" || arg === "-h") finish({ status: 0, output: usage });
   if (arg === "--version" || arg === "-V")
-    finish({ status: 0, output: "Kryon Terminal 0.1.0+dev (Ziran ZX)" });
+    finish({ status: 0, output: "Terminal Emulator 0.1.0+dev (Ziran ZX)" });
   if (arg === "--color-table") finish({ status: 0, output: colorTable() });
 }
