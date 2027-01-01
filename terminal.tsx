@@ -2709,6 +2709,7 @@ export default (
     fullscreen={launch.fullscreen}
     minimized={launch.minimize && !launch.dropdown}
     utility={launch.dropdown}
+    severalWindows={true}
     onCloseRequest={requestClose}
   >
     <main
